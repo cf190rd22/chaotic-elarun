@@ -1831,8 +1831,9 @@ function rulesCardHtml(DF) {
 /* ----- Under review: what the sheet does with each feature, feat, trait, item or action; "I've checked this";
    and "Set up effects", a guided builder (what it changes, how much, when) that replaces the sheet's reading. ----- */
 /** The name the sheet files a feature under ("Warrior of Pride: Bruised Ego", "Feat: Survivor"). */
+const OWNT = new WeakMap();
 function fxKeyFeature(src, title) {
-  const all = (() => { try { return ownTexts(CL(), LB()); } catch { return []; } })();
+  let all = OWNT.get(D); if (!all) { all = (() => { try { return ownTexts(CL(), LB()); } catch { return []; } })(); OWNT.set(D, all); }
   const t = cleanName(title);
   return (all.find((o) => cleanName(o.why) === cleanName(`${src}: ${title}`)) || all.find((o) => cleanName(o.why.replace(/^[^:]*:\s*/, '')) === t))?.why || `${src}: ${String(title).trim()}`;
 }
@@ -1959,11 +1960,11 @@ function fxReviewHtml(key) {
   const c = CL(), sure = !c.reviewed?.[key] && fxSure(key), done = !!c.reviewed?.[key] || sure, mine = OF.fxRows(c).filter((r) => r.src === key), none = !!c.fx?.[key]?.none;
   // Checked, with nothing of your own set up: no box, just Set up effects among the panel's buttons (ovHtml moves it there).
   const fxBtn = `<!--fxbtn--><button class="fx-setup-btn fx-row-btn" data-act="fxSetup" data-k="${esc(key)}" title="Set up what it should do on the sheet">✎ ${mine.length || none ? 'Change effects' : 'Set up effects'}</button><!--/fxbtn-->`;
-  if (done && !sure && !mine.length) return fxBtn;
   const rd = mine.length || none ? [] : fxReadings(key);
   const list = mine.length ? mine.map((r) => `<li>${esc(OF.fxText(r))}${howPill(ownHow(r))}</li>`).join('')
     : none ? '<li>Nothing: you said it doesn’t change anything on the sheet.</li>'
     : rd.length ? rd.map((x) => `<li${x.flag ? ' class="fx-flag"' : ''}>${x.flag ? `<span class="tag chk">Check</span> ${esc(x.t)} <button class="sm" data-act="${x.flag === 'act' ? 'ftToActions' : 'tAddFor'}" data-name="${esc(x.name)}">${x.flag === 'act' ? '＋ Add to Actions' : '＋ Add a tracker'}</button>` : x.un ? `<span class="tag">Not applied</span> ${esc(x.t)}${x.guess ? `<div class="small muted">Sheet’s reading: ${esc(x.guess)}</div>` : ''}` : `${esc(x.t)}${x.review && done ? ` ${REVIEW_TAG}` : ''}${howPill(x.how)}`}</li>`).join('')
+    : done ? '<li class="muted">Nothing: the sheet doesn’t apply anything from it. If it should change something, set up its effects.</li>'
     : '<li class="muted">Nothing yet: the sheet doesn’t apply anything from it. If it should change something, set up its effects; if nothing needs changing, tick it.</li>';
   const head = `${sure ? '<span class="fx-ok">✓ Set by your choices</span>' : done ? '<span class="fx-ok">✓ Checked</span>' : REVIEW_TAG}<b>${mine.length || none ? 'Your set-up' : 'What the sheet does with it'}</b>`;
   const n = mine.length || rd.length;
@@ -5889,7 +5890,7 @@ function featuresHtml() {
     const lvOf = (x) => x.levelIndex != null ? ` (level ${x.levelIndex + 1})` : '';
     // A choice made more than once (Expertise at 2 and 9, more maneuvers…) says the level of each pick.
     const chips = [...(rec ? picked.filter((x) => !rec.expertise.includes(x)) : picked), ...recChips, ...(ch || []).map((x) => x.name + ((ch || []).some((y) => y.levelIndex !== x.levelIndex) ? lvOf(x) : ''))];
-    return `<details class="feat ft-row" data-side="ft:${esc(title)}:${esc(f.name)}" data-name="${esc(fold(f.name))}" data-chosen="${esc((ch || []).map((x) => x.name).join('|'))}"><summary><span class="ft-ar" aria-hidden="true">▶</span><span class="ft-lv num">${f.level || '–'}</span><span class="nm"><b>${esc(f.name)}</b>${fxDoneName(f.name) ? (fxAnyLeft() ? '<span class="rev-ok" title="Checked">✓</span>' : '') : '<span class="rev-dot" title="Under review: not checked yet (open it to check)"></span>'}${chips.length ? `<span class="ft-ch">${esc(chips.join(', '))}</span>` : spec ? '<span class="ft-ch need">not chosen</span>' : ''}</span><span class="ft-src">${esc(f.src || src)}</span></summary><div class="txt">${esc(text)}</div>${f.extraHtml || ''}${exBtn}${f.remove ? `<p><button class="sm danger" data-act="ftRemove" data-name="${esc(f.remove)}">Remove ${esc(f.remove)}</button></p>` : ''}${spec ? `<p><button class="sm${ch ? '' : ' primary'}" data-act="ftOpt" data-f="${esc(f.name)}" data-t="${type === 'species' ? 'species' : 'class'}" data-cls="${esc(cls || '')}">${ch ? 'Change choice' : 'Choose'}</button></p>` : ''}</details>`;
+    return `<details class="feat ft-row" data-side="ft:${esc(title)}:${esc(f.name)}" data-name="${esc(fold(f.name))}" data-chosen="${esc((ch || []).map((x) => x.name).join('|'))}"><summary><span class="ft-ar" aria-hidden="true">▶</span><span class="ft-lv num">${f.level || '–'}</span><span class="nm"><b>${esc(f.name)}</b>${fxDoneName(f.name) || fxDone(fxKeyFeature(String(title).replace(/\s+\d+$/, ''), f.name)) ? (fxAnyLeft() ? '<span class="rev-ok" title="Checked">✓</span>' : '') : '<span class="rev-dot" title="Under review: not checked yet (open it to check)"></span>'}${chips.length ? `<span class="ft-ch">${esc(chips.join(', '))}</span>` : spec ? '<span class="ft-ch need">not chosen</span>' : ''}</span><span class="ft-src">${esc(f.src || src)}</span></summary><div class="txt">${esc(text)}</div>${f.extraHtml || ''}${exBtn}${f.remove ? `<p><button class="sm danger" data-act="ftRemove" data-name="${esc(f.remove)}">Remove ${esc(f.remove)}</button></p>` : ''}${spec ? `<p><button class="sm${ch ? '' : ' primary'}" data-act="ftOpt" data-f="${esc(f.name)}" data-t="${type === 'species' ? 'species' : 'class'}" data-cls="${esc(cls || '')}">${ch ? 'Change choice' : 'Choose'}</button></p>` : ''}</details>`;
   };
   const rows = (title, src, items, cls, type) => items.map(row(title, src, cls, type)).join('');
   const missingNote = (name) => `<p class="small muted ft-miss">${esc(name)}: not in your database yet.</p>`;

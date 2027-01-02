@@ -1066,6 +1066,7 @@ const ovChip = (k, v, cls = '') => v === '' || v == null ? '' : `<div class="ov-
  * a Use button, the FEATURE / source line, My notes, the description, then the buttons at the bottom.
  */
 function ovHtml(x) {
+  const fxb = /^<!--fxbtn-->/.test(x.review || '') ? x.review : '';   // a checked feature's Set up effects: among the buttons
   const desc = x.desc ? (x.descFold
     ? `<details class="ov-desc" open><summary><span class="grow">Description</span><button type="button" class="ov-all" data-act="ovFoldAll" aria-label="Fold or unfold every section">⊟ All</button></summary><div class="feat-desc">${x.desc}</div></details>`
     : `<div class="feat-desc">${x.desc}</div>`) : '';
@@ -1078,9 +1079,9 @@ function ovHtml(x) {
     ${x.use || ''}
     ${x.tag ? `<div class="ov-tagline"><span class="ov-tag">${esc(x.tag)}</span>${x.src ? `<span class="ov-src">${esc(x.src)}</span>` : ''}<span class="grow"></span>${x.desc && x.descFold ? '<button type="button" class="ov-fold" data-act="ovFoldDesc" aria-label="Fold the description">⊟</button>' : ''}</div>` : ''}
     ${x.notesKey ? notesBox(x.notesKey) : ''}
-    ${desc}${x.extra || ''}${x.review || ''}
+    ${desc}${x.extra || ''}${/^<!--fxbtn-->/.test(x.review || '') ? '' : x.review || ''}
     ${x.pins ? `<div class="ov-btns ov-pins">${x.pins}</div>` : ''}
-    ${(x.notesKey && !/^lib:/.test(x.notesKey)) || x.buttons ? `<div class="ov-foot">${x.notesKey && !/^lib:/.test(x.notesKey) ? remindBlock(x.name) : ''}${x.buttons ? `<div class="ov-btns">${x.buttons}</div>` : ''}</div>` : ''}`;
+    ${(x.notesKey && !/^lib:/.test(x.notesKey)) || x.buttons || fxb ? `<div class="ov-foot">${x.notesKey && !/^lib:/.test(x.notesKey) ? remindBlock(x.name) : ''}${x.buttons || fxb ? `<div class="ov-btns">${x.buttons || ''}${fxb}</div>` : ''}</div>` : ''}`;
 }
 /* ----- the battle dock: opens when you roll Initiative, closes at End battle. This turn's Action, Bonus Action,
    Reaction and Movement (tap when used), the start and end of turn reminders, and end-of-turn saves against conditions. */
@@ -1949,6 +1950,8 @@ function inspHow(auto) {
 function fxReviewHtml(key) {
   if (!key) return '';
   const c = CL(), sure = !c.reviewed?.[key] && fxSure(key), done = !!c.reviewed?.[key] || sure, mine = OF.fxRows(c).filter((r) => r.src === key), none = !!c.fx?.[key]?.none;
+  // Checked, with nothing of your own set up: no box, just Set up effects among the panel's buttons (ovHtml moves it there).
+  if (done && !sure && !mine.length) return `<!--fxbtn--><button class="fx-setup-btn" data-act="fxSetup" data-k="${esc(key)}" title="Checked. Set up what it should do on the sheet">✎ Set up effects</button><!--/fxbtn-->`;
   const rd = mine.length || none ? [] : fxReadings(key);
   const list = mine.length ? mine.map((r) => `<li>${esc(OF.fxText(r))}${howPill(ownHow(r))}</li>`).join('')
     : none ? '<li>Nothing: you said it doesn’t change anything on the sheet.</li>'

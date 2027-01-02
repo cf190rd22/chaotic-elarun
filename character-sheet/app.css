@@ -3960,3 +3960,5 @@ details.sv-n .sv-pin { margin: 2px 0 6px 30px; }
 .ly-found { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .ly-found .ly-chip { min-height: 44px; }
 .hd-card .track { margin: 4px 0; }
+/* A checked feature's Set up effects, among the panel's buttons */
+.fx-setup-btn { border: 1.5px solid #a855f7 !important; color: #c4a1ff; min-height: 44px; }

@@ -225,7 +225,11 @@ export function takeStartingEquipment(c, lib, option, tag = {}, picks = {}) {
 export function potionHealing(lib, it) {
   const r = resolveItem(lib, equipmentTables(lib), it);
   const m = /regains? (\d+d\d+(?:\s*\+\s*\d+)?) Hit Points/i.exec(r.text || '');
-  return m ? m[1].replace(/\s+/g, '') : null;
+  if (m) return m[1].replace(/\s+/g, '');
+  // Greater, Superior, Supreme: the database keeps it in a field ("Hp Regained: 4d4 + 4"), the text points to a table.
+  const e = it.custom ? null : (it.entry ? lib.find('item', it.entry) : lib.find('item', it.name));
+  const f = Object.entries(e?.fields || {}).find(([k, v]) => /^(hp|hit points?) regained$|^healing$/i.test(k.trim()) && /^\s*\d+d\d+(\s*\+\s*\d+)?\s*$/.test(String(v)));
+  return f ? String(f[1]).replace(/\s+/g, '') : null;
 }
 
 export { magicInfo, listItems };

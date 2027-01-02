@@ -7,20 +7,21 @@
 export const BAR_ITEMS = {
   ac: 'AC', hp: 'HP', speed: 'Speed', init: 'Initiative', dc: 'Spell save DC', insp: 'Heroic Inspiration',
   sr: 'Short rest', lr: 'Long rest', battle: 'Battle', pb: 'Proficiency bonus', attacks: 'Attacks per action', die: 'Class die or points',
-  cond: 'Conditions', conc: 'Concentration', dice: 'Dice roller', adv: 'Advantage / Disadvantage', turn: 'New turn',
+  cond: 'Conditions', conc: 'Concentration', dice: 'Dice roller', adv: 'Advantage / Disadvantage', turn: 'New turn', hd: 'Hit dice',
 };
 export const SIDE_ITEMS = {
   death: 'Death saves', quick: 'Quick stats', defences: 'Defences', spirits: 'Harmonic Spirits', slots: 'Spell slots',
-  abil: 'Abilities', saves: 'Saving throws', skills: 'Skills', passives: 'Passives', log: 'Log', other: 'Senses and proficiencies', rules: 'Rules from your features',
+  abil: 'Abilities', saves: 'Saving throws', skills: 'Skills', passives: 'Passives', log: 'Log', other: 'Senses and proficiencies', rules: 'Rules from your features', hitdice: 'Hit dice',
 };
 /** Short names and icons for Stats column cards pinned to the bar. */
-export const SIDE_SHORT = { death: 'Death', quick: 'Quick', defences: 'Defend', spirits: 'Spirits', slots: 'Slots', abil: 'Abil.', saves: 'Saves', skills: 'Skills', passives: 'Passive', log: 'Log', other: 'Senses', rules: 'Rules' };
-export const SIDE_ICONS = { death: 'fa:skull', quick: 'fa:gauge', defences: 'fa:shield-halved', spirits: 'fa:wind', slots: 'fa:wand-magic-sparkles', abil: 'fa:dumbbell', saves: 'fa:dice-d20', skills: 'fa:bullseye', passives: 'fa:eye', log: 'fa:scroll', other: 'fa:language', rules: 'fa:list-check' };
+export const SIDE_SHORT = { death: 'Death', quick: 'Quick', defences: 'Defend', spirits: 'Spirits', slots: 'Slots', abil: 'Abil.', saves: 'Saves', skills: 'Skills', passives: 'Passive', log: 'Log', other: 'Senses', rules: 'Rules', hitdice: 'HD' };
+export const SIDE_ICONS = { death: 'fa:skull', quick: 'fa:gauge', defences: 'fa:shield-halved', spirits: 'fa:wind', slots: 'fa:wand-magic-sparkles', abil: 'fa:dumbbell', saves: 'fa:dice-d20', skills: 'fa:bullseye', passives: 'fa:eye', log: 'fa:scroll', other: 'fa:language', rules: 'fa:list-check', hitdice: 'fa:heart-pulse' };
 /** Icons for the numbers bar's own items, shown in Customise layout. */
-export const BAR_ICONS = { ac: 'fa:shield', hp: 'fa:heart', speed: 'fa:person-running', init: 'fa:bolt', dc: 'fa:hat-wizard', insp: 'fa:star', sr: 'fa:hourglass-half', lr: 'fa:moon', battle: 'fa:khanda', pb: 'fa:arrow-trend-up', attacks: 'fa:hand-fist', die: 'fa:dice-d6' , cond: 'fa:triangle-exclamation', conc: 'x:conc', dice: 'fa:dice-d20', adv: 'fa:arrows-up-down', turn: 'fa:rotate' };
+export const BAR_ICONS = { ac: 'fa:shield', hp: 'fa:heart', speed: 'fa:person-running', init: 'fa:bolt', dc: 'fa:hat-wizard', insp: 'fa:star', sr: 'fa:hourglass-half', lr: 'fa:moon', battle: 'fa:khanda', pb: 'fa:arrow-trend-up', attacks: 'fa:hand-fist', die: 'fa:dice-d6' , cond: 'fa:triangle-exclamation', conc: 'x:conc', dice: 'fa:dice-d20', adv: 'fa:arrows-up-down', turn: 'fa:rotate', hd: 'fa:heart-pulse' };
 
 export const DEFAULT_BAR = ['ac', 'hp', 'speed', 'init', 'dc', 'insp', 'sr', 'lr', 'battle'];
-export const DEFAULT_SIDE = Object.keys(SIDE_ITEMS);
+// Hit dice are in Quick stats out of the box; their own card is there to add (Customise layout).
+export const DEFAULT_SIDE = Object.keys(SIDE_ITEMS).filter((id) => id !== 'hitdice');
 
 /** Emoji to pick from for a group (the plain icons are in lib/icons.js). */
 export const ICON_GALLERY = [
@@ -88,7 +89,7 @@ export function notShown(items, where, extra = []) {
   const on = new Set(leaves(items));
   const out = allIds(where).filter((id) => !on.has(id));
   if (where === 'bar') for (const id of extra) if (!on.has(id)) out.push(id);   // the character's trackers ('tk:<key>')
-  if (where === 'bar') for (const id of Object.keys(SIDE_ITEMS)) if (!on.has('card:' + id)) out.push('card:' + id);
+  if (where === 'bar') for (const id of Object.keys(SIDE_ITEMS)) if (id !== 'hitdice' && !on.has('card:' + id)) out.push('card:' + id);
   return out;
 }
 

@@ -2899,6 +2899,7 @@ function vitalsHtml() {
       : cell('–', 'Conc', '', ' conc', 'Concentration: none', VIC.Conc || 'x:conc'),
     dice: () => cell('⬡', 'Dice', 'data-act="dice" aria-label="Dice roller"', ' dice', 'Dice roller', null),
     adv: () => { const rm = p.rollMode; return cell(rm === 'adv' ? '↑' : rm === 'dis' ? '↓' : '↕\uFE0E', rm === 'dis' ? 'Disadv' : 'Adv', 'data-act="advCycle" aria-label="Advantage or Disadvantage: tap to change"', ' adv' + (rm ? ' on-' + rm : ''), 'Cycle: Advantage, Disadvantage, none', null); },
+    hd: () => { const { hdTotal, hdLeft } = hitDiceParts(c); return hdTotal ? cell(`${hdLeft}<small>/${hdTotal}</small>`, 'HD', `data-act="barDrop" data-k="hd" aria-expanded="${state.barOpen === 'hd'}" aria-label="Hit dice: ${hdLeft} of ${hdTotal} left. Show them"`, ' hd' + (hdLeft ? '' : ' low'), 'Hit dice: spend one, or tick them off', 'fa:heart-pulse') : ''; },
     turn: () => cell('⟳', 'Turn', 'data-act="newTurn" aria-label="New turn"', ' turn', 'New turn: switch off modes that last a turn', null),
   };
   // Any tracker: uses left of the most (tap: use one, or undo a mis-tap).
@@ -2933,6 +2934,11 @@ function renderBarDrop() {
   if (!k || !btn || (!g && !LY.leaves(items).includes(k) && k !== 'cond')) { el.hidden = true; el.innerHTML = ''; state.barOpen = null; return; }
   const ids = g ? g.items : [k];
   const isCond = k === 'cond';   // the conditions box, dropped down under its button
+  const isHd = k === 'hd';   // the Hit dice number: drops down the Hit dice card
+  if (isHd) {
+    el.innerHTML = `<div class="bd-head"><b class="grow">${ico('fa:heart-pulse')} Hit dice</b><button type="button" class="icon" data-act="layoutEdit" data-where="bar" title="Customise the bar" aria-label="Customise the bar">${ico('fa:sliders')}</button><button type="button" class="icon" data-act="barDrop" data-k="hd" aria-label="Close">${ico('fa:xmark')}</button></div><div class="bd-body">${hitDiceCardHtml().replace(/<h3>[\s\S]*?<\/h3>/, '')}</div>`;
+    el.hidden = false; placeBarDrop(); return;
+  }
   const cells = isCond ? '' : ids.filter((id) => !id.startsWith('card:')).map((id) => state.barCells?.[id]?.() || '').join('');
   const map = ids.some((id) => id.startsWith('card:')) ? sideCardMap() : {};
   const cards = isCond ? conditionsHtml(new Set((CL().play?.conditions || []).map(condName)), true) : ids.filter((id) => id.startsWith('card:')).map((id) => map[id.slice(5)] || `<p class="small muted">${esc(barLabel(id))}: nothing to show right now.</p>`).join('');
@@ -2974,7 +2980,7 @@ function closeBarDrop() {
 async function layoutDialog(where = 'bar') {
   const work = { bar: LY.layoutOf(CL(), 'bar').items, side: LY.layoutOf(CL(), 'side').items };
   const reset = { bar: false, side: false };
-  let tab = where, gal = null, galTab = 'fa', gpick = null, justAdded = null, goLook = false;   // gal: group whose icon is being chosen; gpick: item whose group is being chosen
+  let tab = where, gal = null, galTab = 'fa', gpick = null, justAdded = null, goLook = false, q = '';   // q: the search for what to add   // gal: group whose icon is being chosen; gpick: item whose group is being chosen
   const iconOf = (id) => (id.startsWith('card:') ? LY.SIDE_ICONS[id.slice(5)] : id.startsWith('tk:') ? 'fa:list-check' : LY.BAR_ICONS[id] || LY.SIDE_ICONS[id] || 'fa:circle-info');
   const groups = () => work[tab].filter(LY.isGroup);
   const ib = (attrs, icon, label) => `<button type="button" class="ly-ib" ${attrs} aria-label="${esc(label)}" title="${esc(label)}">${ico(icon)}</button>`;
@@ -2999,13 +3005,22 @@ async function layoutDialog(where = 'bar') {
       <div class="ly-list sub" data-list="${esc(g.id)}">${g.items.map((id, j) => leafRow(id, j, g.id)).join('') || `<p class="ly-empty">Empty. Use ${ico('fa:layer-group')} on any row to put it here.</p>`}</div></div>`;
   const preview = () => {
     const chip = (icon, label, grp) => `<span class="ly-pv-c${grp ? ' grp' : ''}">${ico(icon)}<i>${esc(label)}</i></span>`;
-    if (tab === 'bar') return `<div class="ly-pv" aria-label="Preview">${work.bar.map((x) => (LY.isGroup(x) ? chip(x.icon, x.name, true) : chip(iconOf(x), x.startsWith('card:') ? LY.SIDE_SHORT[x.slice(5)] : ({ ac: 'AC', hp: 'HP', speed: 'Spd', init: 'Init', dc: 'DC', insp: 'Insp', sr: 'SR', lr: 'LR', battle: 'Battle', pb: 'Prof', attacks: 'Atk', die: 'Die' })[x] || barLabel(x), x.startsWith('card:')))).join('')}</div>`;
+    if (tab === 'bar') return `<div class="ly-pv" aria-label="Preview">${work.bar.map((x) => (LY.isGroup(x) ? chip(x.icon, x.name, true) : chip(iconOf(x), x.startsWith('card:') ? LY.SIDE_SHORT[x.slice(5)] : ({ ac: 'AC', hp: 'HP', speed: 'Spd', init: 'Init', dc: 'DC', insp: 'Insp', sr: 'SR', lr: 'LR', battle: 'Battle', pb: 'Prof', attacks: 'Atk', die: 'Die', hd: 'HD' })[x] || barLabel(x), x.startsWith('card:')))).join('')}</div>`;
     return `<div class="ly-pv col" aria-label="Preview">${work.side.map((x) => (LY.isGroup(x) ? `<span class="ly-pv-g">${ico(x.icon)} ${esc(x.name)}<small>${x.items.map((y) => esc(LY.SIDE_SHORT[y] || y)).join(' · ') || 'empty'}</small></span>` : `<span class="ly-pv-r">${ico(iconOf(x))} ${esc(barLabel(x))}</span>`)).join('')}</div>`;
+  };
+  // Search what can be added (numbers, buttons, trackers, cards) by name, and what's already there (so it says so).
+  const found = () => {
+    const t = q.trim().toLowerCase(); if (!t) return '';
+    const words = t.split(/\s+/);
+    const hit = (id) => { const l = `${barLabel(id)} ${id.replace(/^(card|tk):/, '')}`.toLowerCase(); return words.every((w) => l.includes(w)); };
+    const add = ns().filter(hit), on = LY.leaves(work[tab]).filter(hit);
+    return `${add.map((id) => `<button type="button" class="ly-chip" data-add="${esc(id)}">${ico(id.startsWith('card:') ? 'fa:thumbtack' : 'fa:plus')} ${ico(iconOf(id))} ${esc(barLabel(id))}</button>`).join('')}${on.map((id) => `<span class="ly-chip on" aria-disabled="true">${ico('fa:check')} ${esc(barLabel(id))} <small class="muted">already there</small></span>`).join('')}${add.length || on.length ? '' : '<p class="small muted">Nothing by that name. Try another word.</p>'}`;
   };
   const ns = () => LY.notShown(work[tab], tab, tab === 'bar' ? (D.trackers || []).map((t) => 'tk:' + t.key) : []);
   const draw = (body) => {
     const items = work[tab];
     body.innerHTML = `<div class="ly-tabs">${[['bar', 'fa:table-cells-large', 'Numbers bar'], ['side', 'fa:table-columns', 'Stats column']].map(([k, ic, l]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${ico(ic)} ${l}</button>`).join('')}<button type="button" class="ly-golook" data-golook title="Menu → Layout and look: sizes, spacing, colours, icons (keeps what you changed here)">${ico('fa:palette')} Layout and look</button></div>
+      <div class="ly-find"><input type="search" data-lyq value="${esc(q)}" placeholder="${tab === 'bar' ? 'Find something to add (e.g. hit dice, rage)' : 'Find a card to add (e.g. hit dice)'}" aria-label="Find something to add"><div class="ly-found">${found()}</div></div>
       <p class="ly-what">${tab === 'bar' ? `<b>Numbers bar</b>: the row of numbers and buttons along the top of the sheet (AC, HP, rests, Battle…). This is how it will look:` : `<b>Stats column</b>: the cards down the side on a wide screen, and on the Stats page on a phone (abilities, saves, skills…).`}</p>
       ${tab === 'bar' ? preview() : ''}
       <p class="ly-hint">${tab === 'bar' ? 'Groups and pinned cards drop down when tapped.' : 'Each group is one card you can fold.'} Drag ${ico('fa:grip-vertical')} to reorder. Saved with this character.</p>
@@ -3017,7 +3032,7 @@ async function layoutDialog(where = 'bar') {
         const nums = ns().filter((id) => !id.startsWith('card:') && !id.startsWith('tk:')), cards = ns().filter((id) => id.startsWith('card:')), tks = ns().filter((id) => id.startsWith('tk:'));
         return tab === 'bar'
           ? `${nums.length ? `<div class="ly-sec">Add a number or button</div><div class="ly-add">${nums.map(chip).join('')}</div>` : ''}${cards.length ? `<div class="ly-sec">Pin a Stats card to the bar <small class="muted">(it drops down when tapped)</small></div><div class="ly-add">${cards.map(chip).join('')}</div>` : ''}${tks.length ? `<div class="ly-sec">Add a tracker <small class="muted">(shows uses left; tap it to use one or get one back)</small></div><div class="ly-add">${tks.map(chip).join('')}</div>` : ''}`
-          : ns().length ? `<div class="ly-sec">Hidden: tap to put back</div><div class="ly-add">${ns().map(chip).join('')}</div>` : ''; })()}
+          : ns().length ? `<div class="ly-sec">Not in the column: tap to add</div><div class="ly-add">${ns().map(chip).join('')}</div>` : ''; })()}
       ${lookHere()}
       <button type="button" class="ly-reset" data-reset>${ico('fa:rotate')} Reset ${tab === 'bar' ? 'the bar' : 'the Stats column'} to default</button>`;
   };
@@ -3066,6 +3081,7 @@ async function layoutDialog(where = 'bar') {
         if (justAdded && d.add) { const nr = body.querySelector('.ly-new'); nr?.scrollIntoView({ block: 'center', behavior: 'smooth' }); setTimeout(() => { justAdded = null; nr?.classList.remove('ly-new'); }, 1800); }
       });
       body.addEventListener('input', (e) => {
+        if (e.target.matches('[data-lyq]')) { q = e.target.value; const f = body.querySelector('.ly-found'); if (f) f.innerHTML = found(); return; }
         const n = e.target.dataset.gname; if (n) { const g = work[tab].find((x) => LY.isGroup(x) && x.id === n); if (g) g.name = e.target.value || 'Group'; reset[tab] = false; const pv = body.querySelector('.ly-pv'); if (pv) pv.outerHTML = preview(); }
         if (e.target.matches('[data-icon-own]') && e.target.value.trim()) { const g = work[tab].find((x) => LY.isGroup(x) && x.id === gal); if (g) g.icon = e.target.value.trim(); }
       });
@@ -3565,12 +3581,22 @@ function pendingCount() {
 const pendingBarHtml = () => { const n = pendingCount(); return n ? `<button class="todo-bar" data-act="tab" data-tab="features"><span class="tb-i">⚑</span><span class="grow">${plural(n, 'choice')} to make</span><span class="small">Show on Features ▸</span></button>` : ''; };
 
 /* ----- Stats column: quick stats, abilities, saves, skills ----- */
+/** Hit dice: each die size with its boxes (tick one to mark it spent) and Spend. Used by Quick stats, the Hit dice card and the bar's Hit dice number. */
+function hitDiceParts(c) {
+  const hd = P.hitDiceLeft(c, D), hdTotal = Object.values(hd).reduce((t, h) => t + h.total, 0), hdLeft = Object.values(hd).reduce((t, h) => t + h.left, 0);
+  const hdRows = Object.entries(hd).map(([die, h]) => `<div class="track${h.total > 6 ? ' wide' : ''}"><span><span class="name">d${die}</span> <span class="sub">${h.left} of ${h.total} left</span></span><span class="pips">${h.total <= 12 ? Array.from({ length: h.total }, (_, k) => `<button class="pip die" data-act="hd" data-die="${die}" data-i="${k}" aria-pressed="${k < h.total - h.left}" aria-label="d${die} ${k + 1}"></button>`).join('') : ''}<button data-act="hdSpend" data-die="${die}" ${h.left ? '' : 'disabled'}>Spend</button></span></div>`).join('');
+  return { hd, hdTotal, hdLeft, hdRows };
+}
+function hitDiceCardHtml() {
+  const { hdTotal, hdLeft, hdRows } = hitDiceParts(state.char);
+  return hdTotal ? `<div class="card hd-card"><h3><span class="grow">Hit dice</span><span class="num muted">${hdLeft}/${hdTotal}</span></h3>${hdRows}<p class="small muted">Spend: type what the die shows (Constitution is added), or Roll for me.</p></div>` : '';
+}
 function quickStatsHtml() {
   const c = state.char, p = c.play || {}, hp = P.currentHp(c, D);
   const pct = D.hpMax ? Math.max(0, Math.min(100, Math.round(hp / D.hpMax * 100))) : 0;
   const dc = D.casting[0];
-  const hd = P.hitDiceLeft(c, D), hdTotal = Object.values(hd).reduce((t, h) => t + h.total, 0), hdLeft = Object.values(hd).reduce((t, h) => t + h.left, 0);
-  const hdRows = Object.entries(hd).map(([die, h]) => `<div class="track${h.total > 6 ? ' wide' : ''}"><span><span class="name">d${die}</span> <span class="sub">${h.left} of ${h.total} left</span></span><span class="pips">${h.total <= 12 ? Array.from({ length: h.total }, (_, k) => `<button class="pip die" data-act="hd" data-die="${die}" data-i="${k}" aria-pressed="${k < h.total - h.left}" aria-label="d${die} ${k + 1}"></button>`).join('') : ''}<button data-act="hdSpend" data-die="${die}" ${h.left ? '' : 'disabled'}>Spend</button></span></div>`).join('');
+  const { hd, hdTotal, hdLeft, hdRows } = hitDiceParts(c);
+  const hdOwn = LY.leaves(LY.layoutOf(c, 'side').items).includes('hitdice');   // their own card in the Stats column: not twice
   const conds = new Set((p.conditions || []).map(condName));
   const rm = p.rollMode || null;
   const oldHpNote = c.hpFromOldSheet && !D.hpCheck ? `<p class="small muted">HP maximum ${D.hpMax} is the old sheet's total, used until every class is in your database.</p>` : '';
@@ -3583,7 +3609,7 @@ function quickStatsHtml() {
     </div>
     <div class="hp-ctl old"><button class="ok" data-act="heal">↑ Heal</button><input id="hpAmt" type="number" inputmode="numeric" min="0" placeholder="0" aria-label="Amount"><button class="danger" data-act="damage">↓ Dmg</button><button data-act="temp">Tmp</button></div>${hasDmgDefences(dmgDefs()) ? `<label class="hp-type small">Damage type <select id="hpAmtT">${dmgTypeOptions(dmgDefs())}</select></label>` : ''}
     ${oldHpNote}
-    ${hdTotal ? `<details class="qs-fold" data-fold="hd"${state.folds?.hd ? ' open' : ''}><summary><span class="grow">Hit dice</span><span class="num">${hdLeft}/${hdTotal} ${Object.keys(hd).map((d) => 'd' + d).join(' ')}</span></summary>${hdRows}</details>` : ''}
+    ${hdTotal && !hdOwn ? `<details class="qs-fold" data-fold="hd"${state.folds?.hd ? ' open' : ''}><summary><span class="grow">Hit dice</span><span class="num">${hdLeft}/${hdTotal} ${Object.keys(hd).map((d) => 'd' + d).join(' ')}</span></summary>${hdRows}</details>` : ''}
     ${adjustmentsHtml()}</div>
     <div class="qs4">
       ${dcMulti() ? `<div class="qc dc-multi" title="${esc(dcGroups().map((g) => `${g.abil}: ${g.cls.join(', ')}`).join('\n'))}"><span class="l">Save DC</span>${dcGroups().map((g, gi) => `<span class="v num acc${gi ? ` dcg-${Math.min(gi, 3)}` : ''}">${g.dc}<sub>${esc(g.abil)}</sub></span>`).join('')}</div>`
@@ -5050,7 +5076,7 @@ function sideCardMap() {
     ${pr.tools?.length ? `<dt>Tools</dt><dd>${esc(pr.tools.join(', '))}</dd>` : ''}${pr.languages?.length ? `<dt>Languages</dt><dd>${esc(pr.languages.join(', '))}</dd>` : ''}
     </dl></div>`;
   const passives = `<div class="card pv-card" id="passivesCard"><h3>Passives</h3><div class="pv3">${[['Perception', pv.Perception], ['Investigation', pv.Investigation], ['Insight', pv.Insight]].map(([k, v]) => `<div class="qc"><span class="l">${k}</span><span class="v num">${v}</span></div>`).join('')}</div></div>`;
-  return { death: deathSavesHtml(), quick: quickStatsHtml(), defences: defencesCardHtml(DF), spirits: spiritsCardHtml(), slots: slotsQsHtml(), abil, saves: savesAll, skills: skills.replace(/<\/div>$/, rollNotesHtml(DF, svIcon) + '</div>'), passives, log: logCardHtml(), other, rules: rulesCardHtml(DF) };
+  return { death: deathSavesHtml(), quick: quickStatsHtml(), hitdice: hitDiceCardHtml(), defences: defencesCardHtml(DF), spirits: spiritsCardHtml(), slots: slotsQsHtml(), abil, saves: savesAll, skills: skills.replace(/<\/div>$/, rollNotesHtml(DF, svIcon) + '</div>'), passives, log: logCardHtml(), other, rules: rulesCardHtml(DF) };
 }
 
 /* ----- casting header, as the old sheet: CASTING · SAVE DC · ATK · MOD (Spells and Actions tabs) ----- */
@@ -6315,7 +6341,12 @@ async function onClick(ev) {
     case 'tkCatMenu': return trackerCategoryMenu(el.dataset.id);
     case 'tkSync': { const r = B.syncTrackers(CL(), LB()); if (!r.added.length) { toast('No missing trackers found'); return apply({ character: r.character, events: [] }); } await apply({ character: r.character, events: [] }); return toast(`Added: ${r.added.map((t) => esc(t.label)).join(', ')}`, '', 6000, true); }
     case 'hd': { const die = el.dataset.die, h = P.hitDiceLeft(CL(), D)[die], used = h.total - h.left, i = +el.dataset.i; return apply(P.setHitDiceUsed(CL(), LB(), die, i < used ? i : i + 1)); }
-    case 'hdSpend': return apply(P.spendHitDie(CL(), LB(), el.dataset.die, rollDie(+el.dataset.die)));
+    case 'hdSpend': {   // what the die shows at the table (Constitution added), or Roll for me
+      const die = +el.dataset.die;
+      const n = await askRolled(`Spend a Hit Die (d${die})`, `Type what your d${die} shows. Constitution (${sign(D.mods.CON)}) is added for you.`, `1d${die}`);
+      if (n == null) return;
+      return apply(P.spendHitDie(CL(), LB(), el.dataset.die, Math.max(1, Math.min(die, n))));
+    }
     case 'cond': { const r = P.toggleCondition(CL(), el.dataset.name); const cs = r.character.play?.condSaves; if (cs?.[el.dataset.name] && !(r.character.play.conditions || []).some((x) => (typeof x === 'string' ? x : x.name) === el.dataset.name)) { const n = { ...cs }; delete n[el.dataset.name]; r.character.play.condSaves = n; } return apply(r); }
     case 'condInfo': return conditionInfo(el.dataset.name);
     case 'exh': { const n = +el.dataset.n; return apply(P.setExhaustion(CL(), n === D.exhaustion ? n - 1 : n)); }
@@ -6869,18 +6900,29 @@ async function restNotesDialog() {
 const restNotesField = (kind) => `<details class="qs-fold"${(CL().restNotes || {})[kind] ? ' open' : ''}><summary><span class="grow">${kind === 'short' ? 'Short' : 'Long'} rest notes</span></summary><textarea data-act="notes" data-field="${kind}" rows="3" aria-label="${kind === 'short' ? 'Short' : 'Long'} rest notes" placeholder="Reminders shown when you finish this rest">${esc((CL().restNotes || {})[kind] || '')}</textarea></details>`;
 async function shortRestDialog() {
   await Store.snapshot(CL(), 'Before Short Rest');
+  const spent = [];   // each Hit Die spent here: shown as you go, and in the rest's summary
   const body = () => {
     const hd = P.hitDiceLeft(CL(), derive(CL(), LB())), dd = derive(CL(), LB());
-    return `<p>HP <b>${P.currentHp(CL(), dd)}</b> / ${dd.hpMax}. Spend Hit Dice to heal (roll + CON ${sign(dd.mods.CON)} each).</p>
-      <div class="choice">${Object.entries(hd).map(([die, h]) => `<button type="button" data-hd="${die}" ${h.left ? '' : 'disabled'}><span>Roll a d${die}</span><span class="muted">${h.left} of ${h.total} left</span></button>`).join('')}</div>
+    // Rolled at the table: type what the die shows (Constitution is added for you), or let the sheet roll it.
+    return `<p>HP <b>${P.currentHp(CL(), dd)}</b> / ${dd.hpMax}. Spend Hit Dice to heal: type what each die shows (CON ${sign(dd.mods.CON)} is added for you), or tap <b>Roll for me</b>.</p>
+      ${Object.entries(hd).map(([die, h]) => `<div class="sr-hd"><span class="sr-hd-n"><b>d${die}</b> <span class="muted small">${h.left} of ${h.total} left</span></span><input type="number" inputmode="numeric" class="num" min="1" max="${die}" placeholder="Rolled" id="srHd-${die}" aria-label="What your d${die} shows" ${h.left ? '' : 'disabled'}><button type="button" class="sm primary" data-hdadd="${die}" ${h.left ? '' : 'disabled'}>Add</button><button type="button" class="sm" data-hd="${die}" ${h.left ? '' : 'disabled'}>${ico('fa:dice')} Roll for me</button></div>`).join('')}
+      ${spent.length ? `<ul class="sr-spent small">${spent.map((x) => `<li>${ico('fa:heart')} ${esc(x)}</li>`).join('')}</ul>` : ''}
       ${CL().play?.concentration ? `<label class="row"><input type="checkbox" id="srConc"> Stop concentrating on ${esc(CL().play.concentration.spell)}</label>` : ''}${srPreview()}${restRemHtml('short')}${restNotesField('short')}`;
   };
   const v = await ask('Short Rest', body(), [{ label: 'Cancel', value: false }, { label: 'Finish Short Rest', value: true, kind: 'primary' }], {
     onBody: async (ev) => {
-      const b = ev.target.closest('[data-hd]');
-      if (!b) return;
-      const die = b.dataset.hd;
-      const r = P.spendHitDie(CL(), LB(), die, rollDie(+die));
+      const add = ev.target.closest('[data-hdadd]'), b = ev.target.closest('[data-hd]');
+      if (!add && !b) return;
+      const die = (add || b).dataset[add ? 'hdadd' : 'hd'];
+      let roll;
+      if (add) {
+        const inp = $(`#srHd-${die}`), n = Math.floor(+inp?.value);
+        if (!inp || inp.value === '' || !(n >= 1 && n <= +die)) { dlgWarn(`Type what your d${die} shows: 1 to ${die}.`); inp?.focus(); return; }
+        roll = n;
+      } else roll = rollDie(+die);
+      const r = P.spendHitDie(CL(), LB(), die, roll);
+      const hdE = r.events.find((e) => e.type === 'hitDie');
+      if (hdE) { const con = derive(CL(), LB()).mods.CON; spent.push(`d${die}${add ? '' : ' (rolled for you)'}: ${hdE.roll} ${con < 0 ? '−' : '+'} ${Math.abs(con)} CON = ${hdE.healed} HP`); }
       state.char = r.character; await persist(); render();
       await handleEvents(r.events.filter((e) => e.type !== 'revived'));
       const keepConc = $('#srConc')?.checked;
@@ -6890,7 +6932,9 @@ async function shortRestDialog() {
   });
   if (!v) { render(); return; }
   const endConc = !!$('#srConc')?.checked;
-  { const sr = P.shortRest(CL(), LB(), { endConcentration: endConc }); await apply(sr); const dr = sr.events.find((e) => e.type === 'diceRoll'); if (dr) await diceRecordDialog(dr.rolls); }
+  { const sr = P.shortRest(CL(), LB(), { endConcentration: endConc });
+    const done = sr.events.find((e) => e.changes && e.rest === 'short'); if (done && spent.length) done.changes.unshift(...spent.map((x) => `Hit Die ${x}`));
+    await apply(sr); const dr = sr.events.find((e) => e.type === 'diceRoll'); if (dr) await diceRecordDialog(dr.rolls); }
 }
 
 async function setLand(t) {

@@ -3947,3 +3947,16 @@ details.sv-n .sv-pin { margin: 2px 0 6px 30px; }
 .pin-strip .pin-src { color: var(--muted); font-size: 12.5px; }
 /* Paste from D&D Beyond */
 .ddb-paste { width: 100%; box-sizing: border-box; min-height: 180px; font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; resize: vertical; text-align: left; }
+/* Short Rest: type what each Hit Die shows, or Roll for me */
+.sr-hd { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; }
+.sr-hd .sr-hd-n { min-width: 110px; }
+.sr-hd input.num { width: 88px; min-height: 44px; }
+.sr-hd button { min-height: 44px; }
+.sr-spent { list-style: none; padding: 0; margin: 6px 0; }
+.sr-spent li { margin: 2px 0; }
+/* Customise layout: find something to add */
+.ly-find { margin: 8px 0; }
+.ly-find input { width: 100%; min-height: 44px; }
+.ly-found { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.ly-found .ly-chip { min-height: 44px; }
+.hd-card .track { margin: 4px 0; }

@@ -33,6 +33,7 @@ export function suggestMode(text, { columns = {} } = {}) {
     else if (/(?:add|adds) the number (?:you )?roll(?:ed)?(?: on [^.]*?die)? to your (?:AC|Armor Class)|bonus to (?:your )?(?:AC|Armor Class) equal to the number (?:you )?roll/i.test(s)) eff('ac', 'die', s);
     // Speed.
     if ((m = /Speed increases by (\d+) feet/i.exec(s))) eff('speed', +m[1], s);
+    if ((m = /\b(?:you )?(?:have|gain) an? (Fly|Swim|Climb|Burrow) Speed (?:equal to your (?:walking )?Speed|of (\d+) feet)/i.exec(s))) eff(`${m[1].toLowerCase()}Speed`, m[2] ? +m[2] : 'SPD', s);
     if (/Speed (?:is doubled|doubles)|\bdoubles? (?:your|its|their|the target's) (?:walking )?Speed/i.test(s)) eff('speedMul', 2, s);
     // Spell save DC and attacks.
     if ((m = /spell save DC of your (\w+) spells increases by (\d+)/i.exec(s))) eff('saveDc:' + m[1], +m[2], s);

@@ -4527,7 +4527,7 @@ function optCardHtml(r, m, i) {
     <div class="mo-f"><span>Roll</span><div class="row wrap"><select class="mo-roll"><option value="" ${rollSel === '' ? 'selected' : ''}>No roll</option>${die ? `<option value="die" ${rollSel === 'die' ? 'selected' : ''}>Its die: ${esc(die)}${dn ? ` (${esc(dn.replace(/\b\w/g, (x) => x.toUpperCase()))})` : ''}</option>` : ''}<option value="custom" ${rollSel === 'custom' ? 'selected' : ''}>Other dice</option></select><input class="mo-dice" value="${rollSel === 'custom' ? esc(rollV) : ''}" placeholder="e.g. 2d6" ${rollSel === 'custom' ? '' : 'hidden'} aria-label="Dice"></div></div>
     <label class="mo-f"><span>Lasts</span><select class="mo-dur">${[['once', 'Once: nothing stays on'], ['turn', 'Until the start of my next turn'], ['battle', 'Until the battle ends'], ['', 'Until I switch it off']].map(([k, l]) => `<option value="${k}" ${k === dur ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <div class="mo-last" ${dur === 'once' ? 'hidden' : ''}>
-      <div class="mo-f"><span>While it’s on, it changes</span><div class="mo-nums">${rows}</div><div class="row wrap"><button type="button" class="sm" data-mo-add="num">＋ A number</button><button type="button" class="sm" data-mo-add="ad">＋ Advantage or Disadvantage</button></div><div class="small muted">Type <b>die</b> as the number for what you roll (AC + die).</div></div>
+      <div class="mo-f"><span>While it’s on, it changes</span><div class="mo-nums">${rows}</div><div class="row wrap"><button type="button" class="sm" data-mo-add="num">＋ A number</button><button type="button" class="sm" data-mo-add="ad">＋ Advantage or Disadvantage</button></div><div class="small muted">Type <b>die</b> as the number for what you roll (AC + die). For a Fly, Swim, Climb or Burrow Speed, type the feet, or <b>SPD</b> for equal to your Speed.</div></div>
       <label class="mo-f"><span>Remind me at the start of my turn</span><input class="mo-rt" value="${esc(m.remind?.turn || '')}" placeholder="optional"></label>
       <label class="mo-f"><span>Remind me at the end of my turn</span><input class="mo-rte" value="${esc(m.remind?.turnEnd || '')}" placeholder="optional"></label>
     </div>
@@ -4669,7 +4669,7 @@ function readModeRows(root) {
     const st = sub && !sub.hidden && sub.value ? `${k}:${sub.value}` : k;
     const v = r.querySelector('.me-val').value.trim();
     const only = (r.querySelector('.me-only input')?.value || '').trim();
-    if (r.dataset.me === 'num') { const n = A.isModeDie(v) ? v.toLowerCase() : A.isModeRef(v) ? v.toUpperCase().replace(/\s+/g, ' ').replace(/\(?MIN(?:IMUM)?\s*(?:OF\s*)?/, 'min ').replace(/\)/, '').trim() : +v || 0; if (n) effects.push({ stat: st, value: n, ...(only ? { only } : {}) }); }
+    if (r.dataset.me === 'num') { const n = A.isSpeedRef(v) ? 'SPD' : A.isModeDie(v) ? v.toLowerCase() : A.isModeRef(v) ? v.toUpperCase().replace(/\s+/g, ' ').replace(/\(?MIN(?:IMUM)?\s*(?:OF\s*)?/, 'min ').replace(/\)/, '').trim() : +v || 0; if (n) effects.push({ stat: st, value: n, ...(only ? { only } : {}) }); }
     else { adv.push({ target: st, x: v === 'dis' ? 'dis' : 'adv', ...(only ? { only } : {}) }); }
   });
   return { effects, adv };
@@ -5007,7 +5007,7 @@ async function actionEdit(r, { mode = false } = {}) {
         <div id="aeNums">${A.modeEffects(m).map((e) => modeRowHtml('num', e.stat, e.value, '', e.only)).join('')}</div>
         <button type="button" class="sm" data-me-add="num">+ Add a number</button>
         <p class="small muted">A number (<b>+2</b>, <b>-1</b>); an ability modifier or Proficiency Bonus (<b>INT</b>, <b>INT min 1</b>, <b>PB</b>), worked out from your sheet; or a die rolled as it comes on (<b>1d8</b>).</p>
-        <datalist id="meVals">${['+1', '+2', '+5', 'STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA', 'INT min 1', 'PB', '1d4', '1d6', '1d8', '1d10'].map((x) => `<option value="${x}">`).join('')}</datalist></section>
+        <datalist id="meVals">${['+1', '+2', '+5', 'STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA', 'INT min 1', 'PB', '1d4', '1d6', '1d8', '1d10', 'SPD', '30', '60'].map((x) => `<option value="${x}">`).join('')}</datalist></section>
       <section class="me-sec"><h4>Advantage / Disadvantage</h4>
         <div id="aeAds">${(m.adv || []).map((x) => modeRowHtml('ad', x.target, x.x, '', x.only)).join('')}</div>
         <button type="button" class="sm" data-me-add="ad">+ Add Advantage or Disadvantage</button>

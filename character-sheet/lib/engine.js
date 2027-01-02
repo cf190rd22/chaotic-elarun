@@ -52,6 +52,7 @@ function mergeAdjust(a, b) {
   for (const [k, v] of Object.entries(b)) {
     if (v && typeof v === 'object') out[k] = mergeAdjust(out[k] || {}, v);
     else if (k === 'speedMul') out[k] = Math.max(+out[k] || 1, +v || 1);   // doubling twice still doubles
+    else if (k === 'why') out[k] = v;
     else out[k] = (+out[k] || 0) + (+v || 0);
   }
   return out;
@@ -307,7 +308,10 @@ export function derive(c, lib) {
     proficiencies: profs, featureGrants: grants.list,
     totalLevel, pb, classes: classes.map(({ entry, subEntry, ...rest }) => rest),
     scores, mods, scoreParts, saves, skills, passives,
-    hpMax, featSenses: rnAll.senses, states, bloodiedWhy: rnAll.bloodiedBelowMax, featDmg, onSpend: DFx?.onSpend || [], hpLevels, hpCheck, hpFeat: rnAll.hp, otherSpeeds: Object.entries(rnAll.speeds).map(([kind, v]) => ({ kind, ft: v.ft || speed * (v.mult || 1), why: v.why })), speedFeat: rnGear.speed, critOn: rnAll.critOn, critWhy: rnAll.critWhy, carrySize: rnAll.sizeWhy, hitDice, exhaustion, d20Penalty: d20, spiritFx, casting, slots, pact, initiative, speed, ac, columns,
+    hpMax, featSenses: rnAll.senses, states, bloodiedWhy: rnAll.bloodiedBelowMax, featDmg, onSpend: DFx?.onSpend || [], hpLevels, hpCheck, hpFeat: rnAll.hp, otherSpeeds: (() => { const m = new Map(Object.entries(rnAll.speeds).map(([kind, v]) => [kind, { kind, ft: v.ft || speed * (v.mult || 1), why: v.why }]));
+      // A mode that's on (Heavenly Wings): its Fly Speed while it lasts, if more than you have anyway.
+      for (const [kind, v] of Object.entries(adj.modeSpeeds || {})) { const ft = v.mult ? speed * v.mult : +v.ft || 0; if (ft > (m.get(kind)?.ft || 0)) m.set(kind, { kind, ft, why: v.why || 'Mode', mode: true }); }
+      return [...m.values()]; })(), speedFeat: rnGear.speed, critOn: rnAll.critOn, critWhy: rnAll.critWhy, carrySize: rnAll.sizeWhy, hitDice, exhaustion, d20Penalty: d20, spiritFx, casting, slots, pact, initiative, speed, ac, columns,
     acParts: useOld ? [{ source: 'From the old sheet', value: acOld }] : acCalc.parts, acNotes: acCalc.notes, attacksPerAction, autoAttacks, autoAd: fx.marks, effects: fx.notes, attackAd: fx.attack, attackAdLists: fx.attackLists, checkBonus: Object.fromEntries(ABILITIES.map((ab) => [ab, mods[ab] + d20 + (+((adj.checks || {})[ab]) || 0)])), spellAttackAd: fx.spellAttack, spellAttackAdBy: fx.spellAttackBy, concBonus: saves.CON.bonus + (+adj.conc || 0), concAd: (() => { const x = fx.marks['save:CON']?.x; const a = [fx.conc?.x, x].filter((v) => v === 'adv' || v === 'dis'); return a.includes('adv') && a.includes('dis') ? null : a[0] || null; })(), initAd: fx.init, cantCast: fx.cantCast, incapacitated: fx.incapacitated, acCheck, armor: acCalc.armor, shield: acCalc.shield,
     attacks, dmgBonus, carry, attune, itemSaves: gear.saveBonus, itemChecks: gear.checkBonus, itemSpell: gear.spell,
     features: features.map(({ text, ...f }) => f), trackers, missing, martialArtsDie: gctx.martialArtsDie,

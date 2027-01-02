@@ -19,3 +19,15 @@ test('chosenOnly: a feature read as its picked option only', async () => {
   assert.match(chosenOnly(c, f), /Pick a style[\s\S]*Split Style\nWhen you fight/);
   assert.match(chosenOnly({ custom: { features: [{ group: 'Test Style', name: 'Guard Style' }] } }, f), /\+1 bonus to AC/);
 });
+
+test('Fly, Swim, Climb and Burrow Speed from a mode: read from the words, and counted only while it is on', async () => {
+  const { suggestMode } = await import('../lib/modetext.js');
+  assert.deepEqual(suggestMode('Until it ends, you have a Fly Speed equal to your Speed.').effects.map((e) => [e.stat, e.value]), [['flySpeed', 'SPD']]);
+  assert.deepEqual(suggestMode('You gain a Swim Speed of 40 feet.').effects.map((e) => [e.stat, e.value]), [['swimSpeed', 40]]);
+  const A = await import('../lib/actions.js');
+  const c = { actionPrefs: { modes: { 'f:x': { label: 'Wings', effects: [{ stat: 'flySpeed', value: 'SPD' }, { stat: 'climbSpeed', value: 20 }] } } }, play: { activeModes: ['f:x'] } };
+  const out = A.modeAdjust(c, {});
+  assert.deepEqual(out.modeSpeeds, { Fly: { mult: 1, why: 'Wings' }, Climb: { ft: 20, why: 'Wings' } });
+  assert.equal(A.modeNowText(c.actionPrefs.modes['f:x'], {}, {}), 'Fly Speed = your Speed, Climb Speed 20 ft.');
+  assert.deepEqual(A.modeAdjust({ ...c, play: { activeModes: [] } }, {}), {});
+});

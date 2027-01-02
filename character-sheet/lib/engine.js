@@ -11,7 +11,7 @@ import { heldValue } from './hold.js';
 export const netAd = (list) => { const a = list.some(([x]) => x === 'adv'), d = list.some(([x]) => x === 'dis'); return list.length ? { x: a && d ? 'none' : a ? 'adv' : 'dis', why: list.map(([, w]) => w) } : null; };
 import { readDamageBonuses } from './bonuses.js';
 import { fold } from './text.js';
-import { textMarks, ruleNumbers, defences } from './defences.js';
+import { textMarks, ruleNumbers, defences, chosenOnly } from './defences.js';
 import { spiritNumbers } from './spirits.js';
 import { ABILITIES, SKILLS, MULTICLASS_SLOTS, proficiencyBonus, abilityMod, ABILITY_FROM_NAME } from './rules-data.js';
 import {
@@ -114,7 +114,8 @@ export function derive(c, lib) {
     const inItems = new Set((k.subEntry.sections || []).flatMap((s) => (s.items || []).map((i) => i.text || '')).join('\n').split(/(?<=[.!?])\s+|\n/).map((x) => x.trim()));
     return { name: k.subclass, from: k.subclass, level: k.level, text: String(k.subEntry.text).split(/(?<=[.!?])\s+|\n/).filter((x) => !inItems.has(x.trim())).join('\n') };
   });
-  const grants = featureGrants([...features, ...subTexts], { weaponNames: [...(equipmentTables(lib)?.weapons?.values() || [])].map((w) => w.name) });
+  // A feature with options you picked one of (Fighting Style) grants only what the pick does.
+  const grants = featureGrants([...features.map((f) => ({ ...f, text: chosenOnly(c, f) })), ...subTexts], { weaponNames: [...(equipmentTables(lib)?.weapons?.values() || [])].map((w) => w.name) });
   const profs = withGrants(c.proficiencies, grants);
   const hasFeature = (re) => features.some((f) => re.test(f.name));
   const hasFeat = (re) => feats.some((f) => re.test(f.name));

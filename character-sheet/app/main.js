@@ -1800,7 +1800,7 @@ function rulesCardHtml(DF) {
   const mineLi = (r) => ruleLine(esc(OF.fxText(r)), r.src);
   const mineNow = mineRows.filter(isNow), mineAll = mineRows.filter((r) => !isNow(r) && isAlways(r)), mineWhen = mineRows.filter((r) => !isNow(r) && !isAlways(r));
   const chkHtml = unchecked.length ? `<div class="fx-todo">${REVIEW_TAG} <span>${unchecked.length} feature${unchecked.length === 1 ? '' : 's'}, feat${unchecked.length === 1 ? '' : 's'} and item${unchecked.length === 1 ? '' : 's'} not checked yet. Open one from Features or Items to check it, or</span> <button class="sm" data-act="fxNext">Check the next one</button></div>` : '<div class="fx-todo done small">✓ Everything on the sheet is checked</div>';
-  if (!applied.length && !un.length && !rev.length && !blood.length && !mineRows.length && !unchecked.length) return '';
+  if (!applied.length && !un.length && !rev.length && !blood.length && !mineRows.length && !unchecked.length && !(CL().reminders || []).length) return '';
   const bloodNow = !!D.states?.bloodied;
   const revHtml = rev.length ? `<div class="rules-rev"><div class="rules-rev-h">${REVIEW_TAG} ${rev.length} reading${rev.length === 1 ? '' : 's'} under review</div>
     <p class="small">The sheet is using its best reading of ${rev.length === 1 ? 'this rule' : 'these rules'}. Check each against the feature’s words and say if it’s right.</p>
@@ -1810,9 +1810,17 @@ function rulesCardHtml(DF) {
       <div class="rules-btns"><button data-act="ruleOk" data-k="${esc(e.rk)}">✓ That’s right</button><button data-act="ruleNo" data-k="${esc(e.rk)}">✗ That’s wrong</button></div></div>`).join('')}</div>` : '';
   const num = un.filter((u) => u.label !== 'A rule to remember'), keep = un.filter((u) => u.label === 'A rule to remember');
   const unItem = (u) => `<div class="rules-un-f"><b>${esc(u.why)}</b> <span class="tag">${esc(u.label)}</span><div class="small">${ruleText(u)}</div>${u.guess ? `<div class="small rules-guess">${REVIEW_TAG} Sheet’s reading (not applied): <b>${esc(u.guess)}</b></div>` : ''}${u.rk ? `<div class="rules-btns"><button data-act="ruleReset" data-k="${esc(u.rk)}">Use the sheet’s reading again</button></div>` : ''}</div>`;
-  const unHtml = un.length ? `<div class="rules-un"><div class="rules-un-h">⚠ ${un.length} rule${un.length === 1 ? '' : 's'} the sheet doesn’t apply: check ${un.length === 1 ? 'it' : 'them'} yourself</div>
-    ${num.map(unItem).join('')}
-    ${keep.length ? `<details class="rules-keep"${num.length ? '' : ' open'}><summary>${keep.length} rule${keep.length === 1 ? '' : 's'} to remember (they don’t change your numbers)</summary>${keep.map(unItem).join('')}</details>` : ''}</div>` : '';
+  const unHtml = num.length ? `<div class="rules-un"><div class="rules-un-h">⚠ ${num.length} rule${num.length === 1 ? '' : 's'} the sheet doesn’t apply: check ${num.length === 1 ? 'it' : 'them'} yourself</div>
+    ${num.map(unItem).join('')}</div>` : '';
+  // 🔔 Reminders: your own (🔔 Remind me on an action, spell or feature) and the rules your features ask you to keep in
+  // mind. One short line each; a tap opens the full words.
+  const REM_WHEN = Object.fromEntries(RM.WHEN || []);
+  const rems = (() => { try { return RM.activeReminders(CL(), LB()); } catch { return []; } })();
+  const remLi = (short, full, link, when, btns = '') => `<li class="rl-li"><details class="rl-d"><summary>${ico('fa:bell')} ${esc(short)} <span class="muted small rl-src">${esc(link || '')}${when ? ` · ${esc(when)}` : ''}</span></summary><div class="rl-more small"><div class="txt rt">${full}</div><div class="row wrap">${btns}${link ? `<button type="button" class="sm" data-act="ruleFeat" data-name="${esc(link)}">${ico('fa:book-open')} Open ${esc(link)}</button>` : ''}</div></div></details></li>`;
+  const remRows = [
+    ...rems.map((r) => remLi(RM.shortText(r.text), esc(r.full || r.text), r.link, REM_WHEN[r.when] || '', r.auto ? '' : `<button type="button" class="sm" data-act="remEdit" data-id="${esc(r.id || '')}" data-link="${esc(r.link || '')}" data-when="${esc(r.when)}">✎ Edit</button>`)),
+    ...keep.map((u) => remLi(RM.shortText(String(u.s || u.note || '').split(/(?<=[.!?])\s+/)[0]), ruleText(u), String(u.why || '').replace(/^[^:]*:\s*/, ''), '')),
+  ];
   const bloodHtml = blood.length ? `<div class="rules-blood${bloodNow ? ' on' : ''}"><div class="rules-blood-h">${bloodNow ? '🩸 You’re Bloodied: remember' : 'While you’re Bloodied'}</div>${blood.map((x) => `<div class="small"><b>${esc(x.why.replace(/^[^:]*:\s*/, ''))}</b>: ${ruleText(x)}</div>`).join('')}</div>` : '';
   // Three parts: what counts right now (open), then what waits for a moment and what is on all the time, each folded.
   const fold2 = (id, title, n, body) => (n ? `<details class="sv-fold rules-fold" data-fold="rules:${id}"${lsGet('fold:rules:' + id, false) ? ' open' : ''}><summary><span class="ft-ar" aria-hidden="true">▸</span> ${title} <span class="muted small">(${n})</span></summary>${body}</details>` : '');
@@ -1823,8 +1831,9 @@ function rulesCardHtml(DF) {
   const whenHtml = fold2('when', 'When something happens', whenN, `${bloodNow ? '' : bloodHtml}${mineWhen.length ? `<ul class="rules-ok">${mineWhen.map(mineLi).join('')}</ul>` : ''}`);
   const allN = mineAll.length + applied.length;
   const allHtml = fold2('always', 'All the time', allN, `${mineAll.length ? `<div class="small muted">Your set-ups:</div><ul class="rules-ok">${mineAll.map(mineLi).join('')}</ul>` : ''}${applied.length ? `<div class="small muted">In your numbers:</div><ul class="rules-ok">${applied.join('')}</ul>` : ''}`);
+  const remHtml = fold2('rem', `${ico('fa:bell')} Reminders`, remRows.length, `<ul class="rules-ok rules-rem">${remRows.join('')}</ul>`);
   return `<div class="card" id="rulesCard"><h3>Rules from your features</h3>
-    ${nowHtml}${chkHtml}${revHtml}${whenHtml}${allHtml}
+    ${nowHtml}${chkHtml}${revHtml}${whenHtml}${remHtml}${allHtml}
     ${unHtml}
   </div>`;
 }
@@ -2358,7 +2367,8 @@ function ruleText(x) {
   let extra = '';
   const m = /equal to your (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) modifier(?: \(minimum of (\d+))?/.exec(x.ctx || ''), k = /\b(twice|three times|half) that amount\b/i.exec(x.s || '');
   if (m && k) { const base = Math.max(+(m[2] || -99), D.mods?.[ab[m[1]]] ?? 0), f = { twice: 2, 'three times': 3, half: 0.5 }[k[1].toLowerCase()]; extra = ` <b>(${k[1].toLowerCase()} that amount: ${Math.floor(base * f)} now)</b>`; }
-  return `${x.ctx ? `<span class="muted">${now(x.ctx)}</span> ` : ''}${now(x.s ?? x.note ?? '')}${extra}`;
+  const ctx = /\bcan(?:not|['’]t) (?:take|choose|select|pick)\b[^.]*\bmore than once\b/i.test(x.ctx || '') ? '' : x.ctx;   // "You can't take a Fighting Style option more than once": not the rule
+  return `${ctx ? `<span class="muted">${now(ctx)}</span> ` : ''}${now(x.s ?? x.note ?? '')}${extra}`;
 }
 const REVIEW_TAG = '<span class="rev-tag" title="The sheet’s own reading: check it against the feature">NOT CHECKED YET</span>';
 /** Heroic Inspiration a feature gives when something the sheet sees happens (a Long Rest, a natural 1). Once per rest

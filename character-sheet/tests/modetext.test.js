@@ -9,3 +9,13 @@ test('textOptions: the options a feature lists to pick one from', async () => {
   assert.match(o[1].text, /More text/);
   assert.deepEqual(textOptions('A feature. With no list.\nAnother Line. Here.'), []);
 });
+
+test('chosenOnly: a feature read as its picked option only', async () => {
+  const { chosenOnly } = await import('../lib/defences.js');
+  const f = { name: 'Test Style', text: 'Pick a style. Choose one of the following options.\nGuard Style\nWhile wearing armor, you gain a +1 bonus to AC.\nSplit Style\nWhen you fight with two weapons, add your modifier.' };
+  assert.equal(chosenOnly({}, f), f.text);
+  const c = { importPicks: [{ name: 'Test Style', picks: ['Split Style'] }] };
+  assert.doesNotMatch(chosenOnly(c, f), /Guard Style|\+1 bonus to AC/);
+  assert.match(chosenOnly(c, f), /Pick a style[\s\S]*Split Style\nWhen you fight/);
+  assert.match(chosenOnly({ custom: { features: [{ group: 'Test Style', name: 'Guard Style' }] } }, f), /\+1 bonus to AC/);
+});

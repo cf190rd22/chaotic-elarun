@@ -13,6 +13,7 @@ import { fxSources, fxResist, fxMarks, fxSpend, fxNotes, fxButtons } from './own
 import { classLevels } from './engine.js';
 import { featuresUpTo } from './library.js';
 import { speciesTraits } from './build.js';
+import { inlineOptions } from './levelup.js';
 import { equipmentTables, resolveItem } from './equipment.js';
 import { actionPrefs, modeMarks } from './actions.js';
 import { DAMAGE_TYPES } from './modetext.js';
@@ -406,8 +407,8 @@ export function defences(c, lib, d = null) {
   // Class and subclass features.
   for (const { cls, level } of classLevels(c)) {
     const ce = lib.find('class', cls), sub = (c.subclasses || {})[cls], se = sub ? lib.find('subclass', sub) : null;
-    for (const f of featuresUpTo(ce, level)) fromText(f.text, `${cls}: ${f.name}`);
-    for (const f of featuresUpTo(se, level)) fromText(f.text, `${sub}: ${f.name}`);
+    for (const f of featuresUpTo(ce, level)) fromText(chosenOnly(c, f), `${cls}: ${f.name}`);
+    for (const f of featuresUpTo(se, level)) fromText(chosenOnly(c, f), `${sub}: ${f.name}`);
   }
   // Species traits (a trait's own text; the lineage or legacy option is the one chosen, below).
   const sp = c.species ? lib.find('species', c.species) : null;
@@ -532,14 +533,33 @@ export const RULE_NUMBERS = {
   bloodied: /\byou are considered Bloodied if your current Hit Points are below your Hit Point maximum/i,
   carry: /\bcount as one size larger (?:\([^)]*\) )?when determining your carrying capacity/i,
 };
+/** A feature that has you pick one of its options (Fighting Style: Dueling or Two-Weapon Fighting): once the pick is
+    known (a choice made here, or one D&D Beyond listed), only that option's words count, with the lead-in. Not known:
+    all of it, as before. */
+export function chosenOnly(c, f) {
+  const text = String(f?.text || '');
+  const picks = [...(c.custom?.features || []).filter((x) => x.group && fold(x.group) === fold(f.name)).map((x) => x.name),
+    ...(c.importPicks || []).filter((x) => fold(x.name) === fold(f.name)).flatMap((x) => x.picks || [])].map((x) => fold(x).trim());
+  if (!picks.length) return text;
+  const names = (inlineOptions(text) || []).map((o) => String(o.name || '').trim()).filter(Boolean);
+  if (names.length < 2) return text;
+  const lines = text.split('\n');
+  const at = lines.map((l, i) => { const t = l.trim(); const n = names.find((x) => t === x || t.startsWith(`${x}.`) || t.startsWith(`${x}:`)); return n ? { i, n } : null; }).filter(Boolean);
+  if (at.length < 2) return text;
+  const chosen = at.filter((a) => picks.some((p) => p === fold(a.n).trim() || p.startsWith(fold(a.n).trim())));
+  if (!chosen.length) return text;
+  const keep = lines.slice(0, at[0].i);
+  for (const a of chosen) { const j = at.indexOf(a), end = at[j + 1] ? at[j + 1].i : lines.length; keep.push(...lines.slice(a.i, end)); }
+  return keep.join('\n');
+}
 /** Every text of the character's own: class and subclass features up to their level, species traits, feats, options chosen. */
 export function ownTexts(c, lib) {
   const out = [];
   if (!lib) return out;
   for (const { cls, level } of classLevels(c)) {
     const ce = lib.find('class', cls), sub = (c.subclasses || {})[cls], se = sub ? lib.find('subclass', sub) : null;
-    for (const f of featuresUpTo(ce, level)) out.push({ text: f.text, why: `${cls}: ${f.name}`, cls, at: f.level, level });
-    for (const f of featuresUpTo(se, level)) out.push({ text: f.text, why: `${sub}: ${f.name}`, cls, at: f.level, level });
+    for (const f of featuresUpTo(ce, level)) out.push({ text: chosenOnly(c, f), why: `${cls}: ${f.name}`, cls, at: f.level, level });
+    for (const f of featuresUpTo(se, level)) out.push({ text: chosenOnly(c, f), why: `${sub}: ${f.name}`, cls, at: f.level, level });
   }
   const sp = c.species ? lib.find('species', c.species) : null;
   if (sp) for (const t of speciesTraits(sp)) out.push({ text: t.text, why: `${sp.name}: ${t.name}`, species: true });

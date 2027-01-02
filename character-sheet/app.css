@@ -3944,3 +3944,4 @@ details.sv-n .sv-pin { margin: 2px 0 6px 30px; }
 .pin-strip .pin-go .pin-t { display: block; }
 .pin-strip button.pin-go:hover .pin-t { text-decoration: underline dotted; text-underline-offset: 3px; }
 .pin-strip .pin-h, .pin-strip .pin-h * { text-align: left; }
+.pin-strip .pin-src { color: var(--muted); font-size: 12.5px; }

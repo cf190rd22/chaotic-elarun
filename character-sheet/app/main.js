@@ -1623,8 +1623,8 @@ function renderPins() {
   el.hidden = !items.length;
   if (!items.length) { el.innerHTML = ''; return; }
   const open = lsGet('pinOpen', false), nowN = items.filter((x) => x.now).length;
-  // The whole line opens its feature on a tap (its name isn't repeated here: that space goes back to the words).
-  const line = (x) => `<div class="pin-i${x.now ? ' now' : ''}">${x.link ? `<button type="button" class="pin-go" data-act="ruleFeat" data-name="${esc(x.link)}" title="Open ${esc(x.link)}">` : '<div class="pin-go">'}<span class="pin-l">${x.now ? '● ' : ''}${esc(x.label)}</span><span class="pin-t">${esc(x.text)}</span>${x.link ? '</button>' : '</div>'}${x.pinned ? `<button type="button" class="x-sm pin-x" data-act="pinTog" data-k="${esc(x.k)}" aria-label="Unpin">×</button>` : ''}</div>`;
+  // The whole line opens its feature on a tap; its name follows the words, in brackets and greyer.
+  const line = (x) => `<div class="pin-i${x.now ? ' now' : ''}">${x.link ? `<button type="button" class="pin-go" data-act="ruleFeat" data-name="${esc(x.link)}" title="Open ${esc(x.link)}">` : '<div class="pin-go">'}<span class="pin-l">${x.now ? '● ' : ''}${esc(x.label)}</span><span class="pin-t">${esc(x.text)}${x.link ? ` <span class="pin-src">(${esc(x.link)})</span>` : ''}</span>${x.link ? '</button>' : '</div>'}${x.pinned ? `<button type="button" class="x-sm pin-x" data-act="pinTog" data-k="${esc(x.k)}" aria-label="Unpin">×</button>` : ''}</div>`;
   el.innerHTML = `<button type="button" class="pin-h" data-act="pinOpen" aria-expanded="${open}" title="${open ? 'Fold the Right now strip' : 'Show everything on the Right now strip'}">${ico('fa:thumbtack')} <b>Right now</b>${nowN ? ` <span class="pin-n">${nowN} on</span>` : ''}<span class="pin-peek">${open ? '' : esc(items[0].label + ': ' + items[0].text)}</span><span class="pin-car" aria-hidden="true">${open ? '▴' : '▾'}</span></button>${open ? `<div class="pin-list">${items.map(line).join('')}</div>` : ''}`;
 }
 /** The text a reminder's link points at (spell, feature, item), for suggestions. */

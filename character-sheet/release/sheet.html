@@ -3927,6 +3927,12 @@ details.sv-n .sv-pin { margin: 2px 0 6px 30px; }
 #rulesCard .pin-b { min-height: 32px; padding: 2px 8px; font-size: 12px; }
 
 .sv-src { font-style: normal; font-weight: 600; }
+/* The feature check: a line that needs a look (no Actions row, no tracker), with its fix next to it. */
+.fx-rev-l li.fx-flag { color: var(--text); }
+.fx-rev-l .tag.chk { background: rgba(255, 183, 77, .16); color: #ffb74d; border: 1px solid rgba(255, 183, 77, .45); }
+.fx-rev-l li.fx-flag button { min-height: 44px; margin: 4px 0 0; display: block; }
+/* A mode's "gives back uses … How many": room for the number and its arrow. */
+#aeOnRegN, #aeAfRegN { min-width: 88px; }
 
 </style>
 <script>
@@ -8809,7 +8815,8 @@ ${it.text || ""}`)])];
     ["check", "Ability checks of one ability"],
     ["skill", "One skill"],
     ["passive", "One passive score"],
-    ["d20", "Every d20 Test (attacks, checks, saves)"]
+    ["d20", "Every d20 Test (attacks, checks, saves)"],
+    ["trackerMax", "A tracker\u2019s total (more or fewer uses)"]
   ];
   var MODE_AD = [
     ["attack", "Attack rolls"],
@@ -8933,7 +8940,8 @@ ${it.text || ""}`)])];
   }
   function modeNowText(m, got = {}, ctx = {}) {
     const lab = (st) => {
-      const [s, a] = String(st).split(":");
+      const i0 = String(st).indexOf(":"), s = i0 < 0 ? String(st) : String(st).slice(0, i0), a = i0 < 0 ? "" : String(st).slice(i0 + 1);
+      if (s === "trackerMax") return `${String(a).replace(/^use:/, "").replace(/-/g, " ")} uses`;
       return a ? `${a}${s === "save" ? " saves" : s === "check" ? " checks" : s === "passive" ? " passive" : s === "saveDc" ? " save DC" : ""}` : { ac: "AC", attack: "Attack", spellAttack: "Spell attack", damage: "Damage", saveDc: "Save DC", initiative: "Init", speed: "Speed", hpMax: "Max HP", allSaves: "Saves", conc: "Concentration", tempHp: "Temp HP" }[s] || s;
     };
     const nums = modeEffects(m).map((e) => {
@@ -9331,6 +9339,7 @@ ${cleanName(f.name)}: ${p.text}`;
     ["spellAttack", "Spell attack rolls"],
     ["initiative", "Initiative"],
     ["speed", "Speed"],
+    ["speedMul", "Speed multiplied (2 = doubled)"],
     ["hpMax", "Hit Point maximum"],
     ["allSaves", "All saving throws"],
     ["save", "One saving throw"],
@@ -9346,6 +9355,9 @@ ${cleanName(f.name)}: ${p.text}`;
     ["trackerMax", "A tracker\u2019s total (more or fewer uses)"],
     ["regain", "Regain uses of a tracker"],
     ["heal", "Regain Hit Points"],
+    ["insp", "Heroic Inspiration"],
+    ["cond", "A condition"],
+    ["exh", "Exhaustion levels"],
     ["note", "Nothing: just a reminder"]
   ];
   var FX_AD = [
@@ -9364,6 +9376,7 @@ ${cleanName(f.name)}: ${p.text}`;
     ["always", "All the time", "all"],
     ["bloodied", "While I\u2019m Bloodied (half my Hit Points or fewer)", "state"],
     ["zeroHp", "While I\u2019m at 0 Hit Points", "state"],
+    ["mode", "While one of my modes is on (choose which below)", "state"],
     ["turn", "At the start of my turn", "moment"],
     ["turnEnd", "At the end of my turn", "moment"],
     ["hurt", "When I take damage", "moment"],
@@ -9373,8 +9386,11 @@ ${cleanName(f.name)}: ${p.text}`;
     ["spend", "Each time I spend one of my\u2026 (choose which below)", "do"],
     ["spendBloodied", "Each time I spend one of my\u2026 while I\u2019m Bloodied", "do"],
     ["use", "When I press its Use button (in Actions)", "do"],
-    ["button", "Only when I press \u25B6 Do it now (on its panel)", "do"]
+    ["button", "Only when I press \u25B6 Do it now (on its panel)", "do"],
+    ["modeOn", "When one of my modes comes on (choose which below)", "do"],
+    ["modeOff", "When one of my modes goes off (choose which below)", "do"]
   ];
+  var FX_MODE_WHENS = ["mode", "modeOn", "modeOff"];
   var FX_WHEN_GROUPS = { all: "On all the time", state: "While something is true: switches on and off by itself", moment: "At a moment: the sheet reminds you then", do: "When I do something" };
   var FX_MOMENTS = ["turn", "turnEnd", "hurt", "down", "short", "long"];
   var FX_ONLY = [
@@ -9391,7 +9407,7 @@ ${cleanName(f.name)}: ${p.text}`;
   var againstText = (o) => (FX_AGAINST.find(([k]) => k === o) || [0, String(o).replace(/^against:/, "against ")])[1];
   var fxIsAgainst = (r) => /^against:/.test(r.only || "");
   var AB = { STR: "Strength", DEX: "Dexterity", CON: "Constitution", INT: "Intelligence", WIS: "Wisdom", CHA: "Charisma" };
-  var NUMERIC = /* @__PURE__ */ new Set(["trackerMax", "ac", "attack", "damage", "saveDc", "spellAttack", "initiative", "speed", "hpMax", "allSaves", "save", "conc", "check", "skill", "passive", "d20"]);
+  var NUMERIC = /* @__PURE__ */ new Set(["speedMul", "trackerMax", "ac", "attack", "damage", "saveDc", "spellAttack", "initiative", "speed", "hpMax", "allSaves", "save", "conc", "check", "skill", "passive", "d20"]);
   function fxRows(c) {
     return Object.entries(c?.fx || {}).flatMap(([src, v]) => (v?.rows || []).map((r) => ({ ...r, src })));
   }
@@ -9400,7 +9416,7 @@ ${cleanName(f.name)}: ${p.text}`;
   var itemOk = (r, itemOn) => !/^Item: /.test(r.src) || !itemOn || itemOn(r.src.slice(6));
   function fxOn(r, states = {}, itemOn = null) {
     if (!itemOk(r, itemOn)) return false;
-    return r.when === "always" || !r.when ? true : r.when === "bloodied" ? !!states.bloodied : r.when === "zeroHp" ? !!states.zeroHp : false;
+    return r.when === "always" || !r.when ? true : r.when === "bloodied" ? !!states.bloodied : r.when === "zeroHp" ? !!states.zeroHp : r.when === "mode" ? !!r.mode && (states.modes || []).includes(r.mode) : false;
   }
   var fxValue = (v, ctx) => isModeRef(v) ? modeRefValue(v, ctx) : +v || 0;
   function fxAdjust(c, ctx = {}, states = {}, itemOn = null) {
@@ -9481,7 +9497,10 @@ ${cleanName(f.name)}: ${p.text}`;
       hurt: "when you take damage",
       down: "when you drop to 0 Hit Points",
       short: "when you finish a Short Rest",
-      long: "when you finish a Long Rest"
+      long: "when you finish a Long Rest",
+      mode: `while ${r.modeLabel || "the mode"} is on`,
+      modeOn: `when ${r.modeLabel || "the mode"} comes on`,
+      modeOff: `when ${r.modeLabel || "the mode"} goes off`
     }[r.when || "always"] || "always";
   }
   var subText = (what, sub) => !sub ? "" : what === "save" ? `${AB[sub] || sub} saving throws` : what === "check" ? `${AB[sub] || sub} checks` : what === "passive" ? `Passive ${sub}` : sub;
@@ -9498,8 +9517,10 @@ ${cleanName(f.name)}: ${p.text}`;
     return { expr, bad };
   }
   function fxOnUse(c, src, when = "use") {
-    return fxRows(c).filter((r) => r.src === src && r.when === when && ["regain", "heal", "tempHp"].includes(r.what));
+    return fxRows(c).filter((r) => r.src === src && r.when === when && DOES.includes(r.what));
   }
+  var DOES = ["regain", "heal", "tempHp", "insp", "cond", "exh"];
+  var fxOnMode = (c, modeKey, when) => fxRows(c).filter((r) => r.when === when && r.mode === modeKey && DOES.includes(r.what));
   function fxText(r) {
     const when = fxWhenText(r);
     if (r.what === "note") return `Reminder (${when}): ${r.note || "\u2026"}`;
@@ -9512,6 +9533,13 @@ ${cleanName(f.name)}: ${p.text}`;
     if (r.what === "tempHp") return `Temporary Hit Points equal to ${fxValueText(r.value)}, ${when}.`;
     if (r.what === "regain") return `Regain ${String(r.value) === "all" ? "all" : +r.value || 1} ${r.subLabel || "uses"}${String(r.value) === "all" ? "" : " (uses)"}, ${when}.`;
     if (r.what === "heal") return `Regain Hit Points: ${fxFormulaText(r.value)}, ${when}.`;
+    if (r.what === "insp") return `Heroic Inspiration, ${when}.`;
+    if (r.what === "cond") return `The ${r.sub || "\u2026"} condition, ${when}.`;
+    if (r.what === "exh") {
+      const n3 = Math.max(1, +r.value || 1);
+      return `${n3} level${n3 > 1 ? "s" : ""} of Exhaustion, ${when}.`;
+    }
+    if (r.what === "speedMul") return `Speed \xD7${+r.value || 1}, ${when}.`;
     if (r.what === "trackerMax") {
       const n3 = +r.value || 0;
       return `${r.subLabel || "Tracker"}: ${n3 < 0 ? "\u2212" : "+"}${Math.abs(n3)} to its total, ${when}.`;
@@ -10602,7 +10630,7 @@ ${cleanName(f.name)}: ${p.text}`;
       scoreParts[ab3] = { base, bonuses, setBy: gear.set[ab3] && gear.set[ab3] === scores[ab3] ? gear.set[ab3] : null };
     }
     const itemActive = (it) => !!it.equipped && (gear.resolved.find((r) => r.item === it)?.active ?? true);
-    const fxStates = fxNeedsState(c) && !c.__fxPre ? derive({ ...c, __fxPre: true }, lib).states || {} : {};
+    const fxStates = { ...fxNeedsState(c) && !c.__fxPre ? derive({ ...c, __fxPre: true }, lib).states || {} : {}, modes: c.play?.activeModes || [] };
     const fxItemOn = (n2) => (c.inventory || []).some((it) => it.name === n2 && itemActive(it));
     const adj = mergeAdjust(mergeAdjust(mergeAdjust(mergeAdjust(c.adjust || {}, c.play && c.play.tempAdjust || {}), modeAdjust(c, { mods, pb })), itemAdjust(c, itemActive, { mods, pb })), fxAdjust(c, { mods, pb }, fxStates, fxItemOn));
     const features = [];
@@ -10676,7 +10704,7 @@ ${cleanName(f.name)}: ${p.text}`;
     const held = c.play?.held || null;
     const hpMax = heldValue(held, "hpMax", null, oldHp && classUnknown ? oldHp : hpCalc);
     const hpNow = c.play?.hp == null ? hpMax : Math.min(+c.play.hp, hpMax);
-    const states = { bloodied: hpNow > 0 && (rnAll.bloodiedBelowMax ? hpNow < hpMax : hpNow <= hpMax / 2), zeroHp: hpNow <= 0 };
+    const states = { bloodied: hpNow > 0 && (rnAll.bloodiedBelowMax ? hpNow < hpMax : hpNow <= hpMax / 2), zeroHp: hpNow <= 0, modes: c.play?.activeModes || [] };
     let DFx = null;
     try {
       DFx = defences(c, lib, { pb, mods, totalLevel, states });
@@ -14077,6 +14105,19 @@ ${cleanName(f.name)}: ${p.text}`;
     const out = own.map((r) => ({ ...r }));
     const MOMENTS = ["turn", "turnEnd", "hurt", "down", "short", "long"];
     for (const [src, v] of Object.entries(c.fx || {})) for (const r of v?.rows || []) if (r?.what === "note" && r.note && MOMENTS.includes(r.when)) out.push({ id: `fx|${src}|${fold(r.note).slice(0, 40)}`, text: r.note, when: r.when, link: String(src).replace(/^[^:]*:\s*/, ""), auto: true, fx: true });
+    {
+      const modes = (() => {
+        try {
+          return actionPrefs(c).modes || {};
+        } catch {
+          return {};
+        }
+      })();
+      for (const k of c.play?.activeModes || []) {
+        const m = modes[k];
+        for (const [w, t] of Object.entries(m?.remind || {})) if (t && MOMENTS.includes(w)) out.push({ id: `mode|${k}|${w}`, text: `${m.label || k}: ${t}`, when: w, auto: true, mode: k });
+      }
+    }
     if (conc && lib) {
       const e = lib.find?.("spell", conc);
       const mine = new Set(own.filter((r) => fold(r.link || "") === fold(conc)).map((r) => fold(r.text)));
@@ -15868,10 +15909,10 @@ ${cleanName(f.name)}: ${p.text}`;
     let total = 0;
     for (const m of src.matchAll(/([+-]?)(\d*)d(\d+)|([+-]?)(\d+)/gi)) {
       if (m[3]) {
-        const sign2 = m[1] === "-" ? -1 : 1, count = Math.min(100, +(m[2] || 1)), sides = +m[3];
+        const sign3 = m[1] === "-" ? -1 : 1, count = Math.min(100, +(m[2] || 1)), sides = +m[3];
         const rolls = Array.from({ length: count }, () => rollDie(sides));
-        const sum2 = rolls.reduce((a, b) => a + b, 0) * sign2;
-        parts2.push({ dice: `${count}d${sides}`, rolls, sign: sign2, sum: sum2 });
+        const sum2 = rolls.reduce((a, b) => a + b, 0) * sign3;
+        parts2.push({ dice: `${count}d${sides}`, rolls, sign: sign3, sum: sum2 });
         total += sum2;
       } else if (m[5]) {
         const v = (m[4] === "-" ? -1 : 1) * +m[5];
@@ -15880,6 +15921,36 @@ ${cleanName(f.name)}: ${p.text}`;
       }
     }
     return { total, parts: parts2 };
+  }
+
+  // lib/onuse.js
+  var sign = (n2) => n2 >= 0 ? `+${n2}` : `\u2212${-n2}`;
+  function wordsOnUse(text, trackers = [], ownKey = null, nameOf = (x) => x) {
+    const out = [], one = (x) => fold(String(x || "").replace(/\s*\([^)]*\)\s*$/, "")).replace(/s$/, "");
+    for (const s0 of String(text || "").replace(/\s+/g, " ").split(/(?<=[.!?])\s+/)) {
+      const s = s0.replace(/’/g, "'");
+      if (/\bfinish(?:es)? an? (?:Short|Long)|\b(?:Short|Long) Rest\b|\bdawn\b|\bInitiative\b[^.]*\bno uses\b/i.test(s)) continue;
+      const m = !/\bOn a \d\b|\bRoll \d*d\d+:|\bwhenever\b|\bWhen you become\b|\btake damage\b/i.test(s) && /\bregain (all|one|two|three|four|\d+)(?: of)?(?: your| its| their)? expended ([A-Z][A-Za-z' ]+?)(?=[.,;]| when\b| if\b| and\b|$)/.exec(s);
+      const t = m && (trackers || []).find((x) => x.active !== false && x.key !== ownKey && one(nameOf(x.label)) === one(m[2]));
+      if (t) out.push({ what: "regain", tracker: t, all: m[1] === "all", n: +m[1] || NUMW0[m[1]] || 1, s: s0 });
+      const other = /\b(?:can't|cannot|don't|doesn't|won't) (?:regain|gain)\b|\bAt the (?:start|end)\b|\b(?:start|end) of (?:each|your)\b|\bWhenever\b|\bonce per turn\b|\bImmediately\b|\bwhen you (?:hit|cast|kill|reduce|take|are reduced|would)\b|\bwhen (?:a|an|the) (?:creature|target|enemy|ally)\b|\badditional\b|\bfrom this feature\b|\bOn a (?:\d|failed|successful|hit)\b|\bRoll \d*d\d+:|\bIf (?:the attack|you) hits?\b|\bWhen you (?:regain|use your)\b|\bdamage dealt\b|\bthe sum of\b|\bequal to the (?:amount of )?(?:damage|Necrotic)/i;
+      if (!other.test(s) && !out.some((x) => x.what === "heal") && /\byou\b[^.]*\bregain (?:a number of )?Hit Points\b/i.test(s) && !/\b(?:it|they|creatures?|targets?|ally|allies|Undead) (?:can |also )?regains?\b/i.test(s)) out.push({ what: "heal", s: s0 });
+      else if (!other.test(s) && !out.some((x) => x.what === "temp") && /\byou (?:can |also )?gain (?:a number of )?Temporary Hit Points\b/i.test(s) && !/\b(?:spend|expend)\b/i.test(s)) out.push({ what: "temp", s: s0 });
+    }
+    return out;
+  }
+  var NUMW0 = { one: 1, two: 2, three: 3, four: 4 };
+  function wordsNow(s, D2 = {}) {
+    const lv = Object.fromEntries((D2.classes || []).map((k) => [k.cls.toLowerCase(), k.level]));
+    const ab3 = { strength: "STR", dexterity: "DEX", constitution: "CON", intelligence: "INT", wisdom: "WIS", charisma: "CHA" };
+    const text = s.replace(/your (\w+) level/gi, (m, k) => lv[k.toLowerCase()] != null ? `${m} (${lv[k.toLowerCase()]})` : m).replace(/your (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) modifier/gi, (m, a) => `${m} (${sign(D2.mods?.[ab3[a.toLowerCase()]] ?? 0)})`).replace(/your Proficiency Bonus/g, (m) => `${m} (${sign(D2.pb)})`);
+    const die = (/\b(\d*d\d+)\b/.exec(s) || [])[1] || /Martial Arts die/i.test(s) && D2.martialArtsDie || "";
+    const eq = (/equal to (.*)$/i.exec(text) || [])[1] || "";
+    const flat = [...eq.matchAll(/\(([+−-]?\d+)\)/g)].reduce((a, m) => a + +m[1].replace("\u2212", "-"), 0);
+    const left = eq.replace(/\byour (?:\w+ level|(?:Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) modifier|Proficiency Bonus) \([+−-]?\d+\)|\bplus\b|\band\b|\((?:minimum|min\.?)(?: of)? \d+(?: Hit Points?)?\)|[(),.\s]/gi, "");
+    const min = +((/\(minimum(?: of)? (\d+)/i.exec(eq) || [])[1] || 0);
+    const amount = !die && eq && !left ? Math.max(min, flat) : null;
+    return { text, dice: die ? flat ? `${die}+${flat}` : die : "", amount };
   }
 
   // lib/search.js
@@ -16124,7 +16195,7 @@ ${cleanName(f.name)}: ${p.text}`;
   var $ = (s, r = document) => r.querySelector(s);
   var ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
   var esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ESC[c]);
-  var sign = (n2) => (n2 >= 0 ? "+" : "\u2212") + Math.abs(n2);
+  var sign2 = (n2) => (n2 >= 0 ? "+" : "\u2212") + Math.abs(n2);
   var time = (iso) => iso ? new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "";
   var dateTime = (iso) => iso ? new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
   var subKey = (n2) => fold(String(n2 || "")).replace(/^[a-z' ]*?\bof\s+(?:the\s+)?/, "");
@@ -16832,7 +16903,7 @@ ${cleanName(f.name)}: ${p.text}`;
   async function concentrationCheck(e) {
     const v = await ask(
       "Concentration save",
-      `<p>Keep concentrating on <b>${esc(e.spell)}</b>?</p><p>Constitution save <b>DC ${e.dc}</b> (your bonus ${sign(e.bonus)}${e.x ? `, with ${e.x === "adv" ? "Advantage" : "Disadvantage"}` : ""}).</p>${e.damage ? `<p class="small muted">DC: 10 or half the damage taken (${e.damage} \u2192 ${Math.floor(e.damage / 2)}), whichever is higher, up to 30.</p>` : ""}`,
+      `<p>Keep concentrating on <b>${esc(e.spell)}</b>?</p><p>Constitution save <b>DC ${e.dc}</b> (your bonus ${sign2(e.bonus)}${e.x ? `, with ${e.x === "adv" ? "Advantage" : "Disadvantage"}` : ""}).</p>${e.damage ? `<p class="small muted">DC: 10 or half the damage taken (${e.damage} \u2192 ${Math.floor(e.damage / 2)}), whichever is higher, up to 30.</p>` : ""}`,
       [{ label: "Lost it", value: "lost", kind: "danger" }, { label: "Kept it", value: "kept" }, { label: "Roll", value: "roll", kind: "primary" }]
     );
     if (v === "roll") {
@@ -16860,9 +16931,9 @@ ${cleanName(f.name)}: ${p.text}`;
     const how = r.rolls.length > 1 ? `${mode === "adv" ? "adv" : "dis"} ${r.rolls.join(" / ")}` : `d20 ${r.kept}`;
     r.crit = r.nat20 || critOn < 20 && r.kept >= critOn;
     const special = r.nat20 ? " \xB7 natural 20" : r.crit ? ` \xB7 natural ${r.kept}: Critical Hit` : r.nat1 ? " \xB7 natural 1" : "";
-    logRoll(`${label}: ${r.total} (${how} ${sign(bonus)})${special}`);
+    logRoll(`${label}: ${r.total} (${how} ${sign2(bonus)})${special}`);
     state.rolls = state.rolls.slice(0, 30);
-    toast(`${esc(label)}: <b>${r.total}</b> <span class="muted">(${how} ${sign(bonus)})${special}</span>`, "roll" + (r.nat1 ? " bad" : ""), 4500, true);
+    toast(`${esc(label)}: <b>${r.total}</b> <span class="muted">(${how} ${sign2(bonus)})${special}</span>`, "roll" + (r.nat1 ? " bad" : ""), 4500, true);
     const log = $("#rollLog");
     if (log) log.innerHTML = rollLogHtml();
     if (r.nat1 && state.char) setTimeout(() => inspOn("nat1", "Natural 1"), 600);
@@ -17173,6 +17244,7 @@ ${cleanName(f.name)}: ${p.text}`;
     renderNow();
     keepScrollAnchor();
     warmSearch();
+    autoTrackers();
     if (anchored || state.tab !== tab0 || state.keepTop) return;
     const back = () => {
       if (state.tab === tab0 && !state.keepTop && y0 > 8 && window.scrollY < 4) window.scrollTo(0, Math.min(y0, document.documentElement.scrollHeight - innerHeight));
@@ -17182,6 +17254,26 @@ ${cleanName(f.name)}: ${p.text}`;
       back();
       setTimeout(back, 60);
     });
+  }
+  var TK_SYNCED = /* @__PURE__ */ new Set();
+  function autoTrackers() {
+    const c = state.char, lib = state.lib;
+    if (!c || !lib || !(c.levels || []).length) return;
+    const sig = JSON.stringify([c.id, (c.levels || []).map((l) => l.cls), c.subclasses || {}, (c.feats || []).map((f) => f.name || f), c.species || "", c.background || "", (c.inventory || []).length]);
+    if (TK_SYNCED.has(sig)) return;
+    TK_SYNCED.add(sig);
+    setTimeout(async () => {
+      if (state.char?.id !== c.id) return;
+      let r;
+      try {
+        r = syncTrackers(state.char, LB());
+      } catch {
+        return;
+      }
+      if (!r?.added?.length) return;
+      await apply({ character: r.character, events: [] });
+      toast(`New tracker${r.added.length > 1 ? "s" : ""} from your features: ${r.added.map((t) => esc(trackerName(t.label))).join(", ")}`, "ok done", 5e3);
+    }, 0);
   }
   function renderNow() {
     if (!state.char || !state.lib) {
@@ -17656,7 +17748,7 @@ ${cleanName(f.name)}: ${p.text}`;
     const pinName = (r, k) => r.trk ? `<span class="dk-trn">${esc(r.name)}</span>` : r.feat ? `<button type="button" class="dk-trn" data-act="searchFeat" data-name="${esc(r.name)}" title="Open its description">${esc(r.name)}</button>` : r.item ? `<button type="button" class="dk-trn" data-act="battleItem" data-id="${esc(r.item.id)}" title="Open its description">${esc(r.name)}</button>` : `<button type="button" class="dk-trn" data-act="aInfo" data-key="${esc(r.key)}" title="Open its description">${esc(r.name)}</button>`;
     const modeBtn = (r) => `<button type="button" class="dk-tru dk-sw${r.modeOn ? " on" : ""}" data-act="aMode" data-key="${esc(r.key)}" aria-pressed="${!!r.modeOn}" title="${r.modeOn ? "In use: tap to stop" : "Tap to use it (it stays on until it ends)"}">${r.modeOn ? "\u2713 In use" : "Use"}</button>`;
     const pinCtl = (r) => [r.tracker ? `<b class="num">${r.tracker.left}/${r.tracker.max}</b><button type="button" class="dk-tru" data-act="tUse" data-key="${esc(r.tracker.key)}" data-d="${spendOf(r)}"${ECO_K.includes(r.group) ? ` data-eco="${r.group}"` : ""} ${r.tracker.left >= spendOf(r) ? "" : "disabled"}>Use${spendOf(r) > 1 ? " " + spendOf(r) : ""}</button>` : "", r.kind === "spell" ? `<button type="button" class="dk-tru" data-act="cast" data-i="${r.spellIndex}">Cast</button>` : "", r.mode ? modeBtn(r) : ""].join("");
-    const pinRolls = (r) => !r.key || r.item || r.feat ? "" : `${r.hit?.attack != null ? `<button type="button" class="sm yt-hit" data-act="aHit" data-key="${esc(r.key)}" title="Roll to hit">${sign(r.hit.attack)}</button>` : r.hit?.save ? `<span class="small muted">DC ${r.hit.dc ?? "?"} ${esc(r.hit.save)}</span>` : ""}${(r.effects || []).some((e) => e.dice) ? `<span class="yt-eff">${effectsHtml(r)}</span>` : ""}`;
+    const pinRolls = (r) => !r.key || r.item || r.feat ? "" : `${r.hit?.attack != null ? `<button type="button" class="sm yt-hit" data-act="aHit" data-key="${esc(r.key)}" title="Roll to hit">${sign2(r.hit.attack)}</button>` : r.hit?.save ? `<span class="small muted">DC ${r.hit.dc ?? "?"} ${esc(r.hit.save)}</span>` : ""}${(r.effects || []).some((e) => e.dice) ? `<span class="yt-eff">${effectsHtml(r)}</span>` : ""}`;
     const pinHtml = (r) => {
       const k = r.pinKey, rolls = pinRolls(r);
       return `<div class="dk-pin"><div class="dk-pin-h">${pinName(r, k)}${pinCtl(r)}<button type="button" class="dk-note-b" data-act="battleNote" data-key="${esc(k)}" title="${notes[k] ? "Change the note" : "Add a note"}" aria-label="Note for ${esc(r.name)}">${ico("fa:pen")}</button></div>${rolls ? `<div class="dk-pin-r">${rolls}</div>` : ""}${notes[k] ? `<div class="dk-note">${esc(notes[k])}</div>` : ""}</div>`;
@@ -18192,11 +18284,11 @@ ${cleanName(f.name)}: ${p.text}`;
         renderDock();
       }
       if (ended.length) toast(`${ended.length} mode${ended.length > 1 ? "s" : ""} switched off`);
-      showAfter(afT.lines);
+      showAfter(afT);
       return;
     }
     toast(ended.length ? `New turn: ${ended.length} mode${ended.length > 1 ? "s" : ""} switched off` : "New turn. No turn-long modes were on.");
-    showAfter(afT.lines);
+    showAfter(afT);
   }
   async function condSaveSet(name) {
     const cur = CL().play?.condSaves?.[name] || {};
@@ -18509,7 +18601,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       return "Reminder only";
     };
     for (const k of ["resist", "immune", "vuln", "saves", "checks", "init", "attacks", "insp", "dmg"]) for (const e of DF[k] || []) if (has2(e.why)) out.push({ t: `${{ resist: "Resistance: ", immune: "Immunity: ", vuln: "Vulnerability: ", insp: "Heroic Inspiration: " }[k] || ""}${e.full || e.what}${e.stateLabel ? ` (${e.stateLabel})` : ""}`, review: !!e.review, how: how(k, e) });
-    const nm2 = cleanName2(key2.replace(/^[^:]*:\s*/, "")), same2 = (x) => cleanName2(x) === nm2, c = CL();
+    const nm0 = key2.replace(/^[^:]*:\s*/, ""), nm2 = cleanName2(nm0), same2 = (x) => cleanName2(x) === nm2, c = CL();
     for (const lv of c.levels || []) {
       const ch = lv.choices || {};
       for (const [f, got] of Object.entries(ch.by || {})) if (same2(f)) {
@@ -18551,6 +18643,25 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       }
     });
     for (const t of c.trackers || []) if (t.link && same2(t.link) || same2(t.label || "")) out.push({ t: `Tracker: ${t.label}`, how: "In your trackers", sure: 1 });
+    const rowsA = actRowsFor(), myRows = rowsA.filter((r) => ["feature", "item", "custom"].includes(r.kind) && (same2(r.name) || r.part && same2(r.part)));
+    for (const r of myRows) out.push({ t: `In Actions: ${r.name} (${GROUPS2.find(([g]) => g === r.group)?.[1] || "Other"})${r.tracker ? `, uses ${trackerName(r.tracker.label)}` : ""}`, how: "In your actions", info: true });
+    const words2 = String(me?.text || "");
+    if (words2) {
+      const eco = economyOf(words2);
+      if (!myRows.length && ["action", "bonus", "reaction"].includes(eco)) out.push({ t: `Its words say it takes ${{ action: "an action", bonus: "a Bonus Action", reaction: "a Reaction" }[eco]}, but it isn\u2019t in your Actions`, flag: "act", name: nm0 });
+      const hasTr = out.some((x) => /^Tracker: /.test(x.t)) || myRows.some((r) => r.tracker) || !!spendFor(D.trackers || [], words2);
+      const dismissed = (c.trackerDismissed || []).some((k) => k === "use:" + fold(nm0).replace(/[^a-z0-9]+/g, "-"));
+      if (!hasTr && !dismissed && LIMITED_USES.test(words2)) out.push({ t: "It has limited uses, but no tracker counts them", flag: "tr", name: nm0 });
+    }
+    const myTr = (D.trackers || []).find((t) => t.active !== false && (t.link && same2(t.link) || same2(t.label || ""))) || myRows.find((r) => r.tracker)?.tracker;
+    if (words2 && myTr) for (const e of wordsOnUse2(words2, myTr)) {
+      const label = e.what === "regain" ? `When you use it: ${e.all ? "all" : e.n} ${trackerName(e.tracker.label)} back` : `When you use it: ${e.what === "heal" ? "Hit Points back" : "Temporary Hit Points"} (${wordsNow2(e.s).text.replace(/\.$/, "")})`;
+      if (myTr) out.push({ t: label, how: e.what === "regain" ? "Done when you use it" : /\broll|\dd\d|\bdie\b/i.test(e.s) ? "Asks what you rolled when you use it" : wordsNow2(e.s).amount != null ? "Done when you use it" : "Asks the amount when you use it", sure: 1 });
+    }
+    for (const [, md] of Object.entries(actionPrefs(c).modes || {})) for (const w of wordsOnModeOn(md.label || "", c)) if (w.src === key2) for (const e of w.eff) {
+      const what = e.what === "regain" ? `${e.all ? "all" : e.n} ${trackerName(e.tracker.label)} back` : `${e.what === "heal" ? "Hit Points back" : "Temporary Hit Points"} (${wordsNow2(e.s).text.replace(/^When you do so,\s*/i, "").replace(/\.$/, "")})`;
+      out.push({ t: `When \u26A1 ${md.label} comes on: ${what}`, how: e.what === "regain" || wordsNow2(e.s).amount != null ? `Done when ${md.label} comes on` : `Asks what you rolled when ${md.label} comes on`, sure: 1 });
+    }
     for (const e of DF.when || []) if (has2(e.why)) out.push({ t: e.full ? `${e.full} (${e.when})` : `${e.what} (${e.when})`, review: !!e.review, how: e.stateLabel ? "Switches on by itself then" : e.kind === "saves" ? "Shown under your saving throws" : "Reminder only" });
     for (const e of DF.onSpend || []) if (has2(e.why) && !e.own) out.push({ t: e.label, review: !!e.review, how: "Given when you spend one" });
     for (const e of DF.stateNotes || []) if (has2(e.why)) out.push({ t: e.s, note: true, how: "Reminder while you\u2019re Bloodied" });
@@ -18571,13 +18682,30 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       return true;
     });
   }
+  var LIMITED_USES = /\b(?:(?:can(?:not|’t|'t)|can not) (?:do so|use (?:it|this (?:feature|trait|benefit|property))|regain this benefit) again until you finish an? (?:Short or Long|Short|Long) Rest|a number of times equal to|regain all (?:of )?(?:your |its )?expended uses|once per (?:Short or Long|Short|Long) Rest|you can use (?:it|this (?:feature|trait)) (?:once|twice|\w+ times) (?:per|before))/i;
+  var ACTROWS = /* @__PURE__ */ new WeakMap();
+  function actRowsFor() {
+    let r = ACTROWS.get(D);
+    if (!r) {
+      try {
+        r = actionRows(CL(), LB(), D);
+      } catch {
+        r = [];
+      }
+      ACTROWS.set(D, r);
+    }
+    return r;
+  }
   var howPill = (how) => how ? ` <span class="fx-how${/^(Reminder|Not applied)/.test(how) ? " rem" : ""}">${esc(how)}</span>` : "";
   function ownHow(r) {
     if (r.what === "note") return "Reminder only";
     if (fxIsAgainst(r)) return "Shown under your saving throws";
+    const ml = r.modeLabel || "the mode";
+    if (["tempHp", "regain", "heal", "insp", "cond", "exh"].includes(r.what) && (r.when === "modeOn" || r.when === "modeOff")) return `Done when \u26A1 ${ml} ${r.when === "modeOn" ? "comes on" : "goes off"}`;
+    if (["insp", "cond", "exh"].includes(r.what)) return r.when === "button" ? "Button on this panel (\u25B6 Do it now)" : "Done when you press its Use button";
     if (r.what === "tempHp" || r.what === "regain" || r.what === "heal") return r.when === "button" ? "Button on this panel (\u25B6 Do it now)" : r.when === "use" ? "Done when you press its Use button" : r.what === "tempHp" ? "Given when you spend one" : "Needs a moment: choose when";
     if (r.what === "trackerMax") return "In your trackers";
-    const on = r.when === "bloodied" || r.when === "zeroHp" ? " (switches on by itself then)" : r.when === "button" ? " (when you press its button)" : "";
+    const on = r.when === "bloodied" || r.when === "zeroHp" ? " (switches on by itself then)" : r.when === "button" ? " (when you press its button)" : r.when === "mode" ? ` (while \u26A1 ${ml} is on)` : "";
     if (r.what === "resist" || r.what === "immune" || r.what === "vuln") return `In your defences${on}`;
     if (r.what === "adv" || r.what === "dis") return `On your rolls${on}`;
     if (r.what === "damage" || r.what === "attack") return `In your attacks${on}`;
@@ -18593,7 +18721,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (!key2) return "";
     const c = CL(), sure = !c.reviewed?.[key2] && fxSure(key2), done = !!c.reviewed?.[key2] || sure, mine = fxRows(c).filter((r) => r.src === key2), none = !!c.fx?.[key2]?.none;
     const rd = mine.length || none ? [] : fxReadings(key2);
-    const list = mine.length ? mine.map((r) => `<li>${esc(fxText(r))}${howPill(ownHow(r))}</li>`).join("") : none ? "<li>Nothing: you said it doesn\u2019t change anything on the sheet.</li>" : rd.length ? rd.map((x) => `<li>${x.un ? `<span class="tag">Not applied</span> ${esc(x.t)}${x.guess ? `<div class="small muted">Sheet\u2019s reading: ${esc(x.guess)}</div>` : ""}` : `${esc(x.t)}${x.review && done ? ` ${REVIEW_TAG}` : ""}${howPill(x.how)}`}</li>`).join("") : '<li class="muted">Nothing yet: the sheet doesn\u2019t apply anything from it. If it should change something, set up its effects; if nothing needs changing, tick it.</li>';
+    const list = mine.length ? mine.map((r) => `<li>${esc(fxText(r))}${howPill(ownHow(r))}</li>`).join("") : none ? "<li>Nothing: you said it doesn\u2019t change anything on the sheet.</li>" : rd.length ? rd.map((x) => `<li${x.flag ? ' class="fx-flag"' : ""}>${x.flag ? `<span class="tag chk">Check</span> ${esc(x.t)} <button class="sm" data-act="${x.flag === "act" ? "ftToActions" : "tAddFor"}" data-name="${esc(x.name)}">${x.flag === "act" ? "\uFF0B Add to Actions" : "\uFF0B Add a tracker"}</button>` : x.un ? `<span class="tag">Not applied</span> ${esc(x.t)}${x.guess ? `<div class="small muted">Sheet\u2019s reading: ${esc(x.guess)}</div>` : ""}` : `${esc(x.t)}${x.review && done ? ` ${REVIEW_TAG}` : ""}${howPill(x.how)}`}</li>`).join("") : '<li class="muted">Nothing yet: the sheet doesn\u2019t apply anything from it. If it should change something, set up its effects; if nothing needs changing, tick it.</li>';
     return `<div class="fx-rev${done ? " done" : ""}" data-fxk="${esc(key2)}">
     <div class="fx-rev-h">${sure ? '<span class="fx-ok">\u2713 Set by your choices</span>' : done ? '<span class="fx-ok">\u2713 Checked</span>' : REVIEW_TAG}<b>${mine.length || none ? "Your set-up" : "What the sheet does with it"}</b></div>
     ${!done && !mine.length && !none ? '<div class="small fx-todo-l">Not checked yet: read the feature, then tick if this is right, or set up what it should do.</div>' : ""}
@@ -18613,8 +18741,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (what === "passive") return o([["Perception", "Perception"], ["Insight", "Insight"], ["Investigation", "Investigation"]]);
     if (what === "adv" || what === "dis") return o(FX_AD_ALL());
     if (what === "resist") return o(DAMAGE_TYPES2.map((d) => [d, d]));
+    if (what === "cond") return o(CONDITIONS2.map((x) => [x, x]));
     return "";
   }
+  var fxModeList = () => Object.entries(actionPrefs(CL()).modes || {}).map(([k, m]) => [k, m.label || cleanName2(k.replace(/^[a-z]+:/, ""))]);
   function fxRowHtml(r = {}) {
     const what = r.what || "ac", v = String(r.value ?? "");
     const m = /^\s*(-)?\s*(?:(\d+)\s*[x×]\s*)?(STR|DEX|CON|INT|WIS|CHA|PB)(?:\s*min\s*(\d+))?\s*$/i.exec(v);
@@ -18635,6 +18765,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       <span class="small muted">Dice (1d8), MA (your Martial Arts die), LVL (your level), LVL:Monk (a class\u2019s level), PB, or STR, DEX, CON, INT, WIS, CHA. Join them with +.</span></label>
     <label class="fx-notew">What to remember <input class="fx-note" value="${esc(r.note || "")}" placeholder="e.g. Twice the Temporary Hit Points while Bloodied"></label>
     <label>When <select class="fx-when">${Object.entries(FX_WHEN_GROUPS).map(([g, gl]) => `<optgroup label="${esc(gl)}">${FX_WHEN.filter((x) => x[2] === g).map(([k, l]) => `<option value="${k}" ${k === (r.when || "always") ? "selected" : ""}>${esc(l)}</option>`).join("")}</optgroup>`).join("")}</select></label>
+    <label class="fx-modew">Which mode <select class="fx-mode">${fxModeList().map(([k, l]) => `<option value="${esc(k)}" ${k === r.mode ? "selected" : ""}>\u26A1 ${esc(l)}</option>`).join("") || '<option value="">You have no modes yet: set one up in Actions (\u26A1)</option>'}</select></label>
     <div class="small fx-whenhelp"></div>
     <label class="fx-spendw">Spend of <select class="fx-spend">${(D.trackers || []).map((t) => `<option value="${esc(trackerName(t.label))}" ${fold(trackerName(t.label)).replace(/s$/, "") === fold(r.spend || "").replace(/s$/, "") ? "selected" : ""}>${esc(trackerName(t.label))}</option>`).join("")}${r.spend && !(D.trackers || []).some((t) => fold(trackerName(t.label)).replace(/s$/, "") === fold(r.spend).replace(/s$/, "")) ? `<option selected>${esc(r.spend)}</option>` : ""}</select></label>
     <div class="fx-prev"></div>
@@ -18644,7 +18775,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   function fxReadRow(el) {
     const q = (s) => el.querySelector(s), what = q(".fx-what").value, amt = q(".fx-amt").value;
     const r = { what, when: q(".fx-when").value };
-    if (["save", "check", "skill", "passive", "adv", "dis", "resist", "trackerMax", "regain"].includes(what)) r.sub = q(".fx-sub").value;
+    if (["save", "check", "skill", "passive", "adv", "dis", "resist", "trackerMax", "regain", "cond"].includes(what)) r.sub = q(".fx-sub").value;
     if (what === "trackerMax" || what === "regain") {
       const t = (D.trackers || []).find((x) => x.key === r.sub);
       if (t) r.subLabel = t.label;
@@ -18657,6 +18788,16 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (what === "regain") r.value = q(".fx-all").checked ? "all" : Math.max(1, +q(".fx-num").value || 1);
     if (what === "trackerMax") r.value = +q(".fx-num").value || 0;
     if (r.when === "spend" || r.when === "spendBloodied") r.spend = q(".fx-spend").value;
+    if (FX_MODE_WHENS.includes(r.when) && q(".fx-mode").value) {
+      r.mode = q(".fx-mode").value;
+      r.modeLabel = (fxModeList().find(([k]) => k === r.mode) || [0, ""])[1];
+    }
+    if (what === "cond") {
+      r.sub = q(".fx-sub").value;
+      delete r.value;
+    }
+    if (what === "insp") delete r.value;
+    if (what === "exh") r.value = Math.max(1, +q(".fx-num").value || 1);
     return r;
   }
   function fxRowSync(el, changedWhat = false) {
@@ -18666,8 +18807,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       q(".fx-sub").innerHTML = h;
     }
     q(".fx-subw").hidden = !fxSubOptions(what, "");
-    const numOnly = what === "regain" || what === "trackerMax";
-    q(".fx-amtw").hidden = ["adv", "dis", "resist", "note", "heal"].includes(what);
+    const numOnly = ["regain", "trackerMax", "exh", "speedMul"].includes(what);
+    q(".fx-amtw").hidden = ["adv", "dis", "resist", "note", "heal", "insp", "cond"].includes(what);
     q(".fx-amt").closest("label").hidden = numOnly;
     q(".fx-num").hidden = numOnly ? what === "regain" && q(".fx-all").checked : amt !== "num";
     el.querySelectorAll(".fx-refw").forEach((x) => {
@@ -18689,17 +18830,19 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const when = ws.value;
     q(".fx-whenhelp").innerHTML = fxWhenHelp(what, when);
     q(".fx-spendw").hidden = !(when === "spend" || when === "spendBloodied");
+    q(".fx-modew").hidden = !FX_MODE_WHENS.includes(when);
     const r = fxReadRow(el), ctx = { mods: D.mods, pb: D.pb };
     const fctx = fxFormulaCtx(), fx1 = r.what === "heal" ? fxFormula(r.value, fctx) : null;
     const now3 = r.what === "heal" ? r.value ? ` <b>(${esc(fx1.expr)} now)</b>${fx1.bad || !rollExprOk(fx1.expr) ? '<div class="small warn">The sheet can\u2019t read that: use dice, numbers and the words listed, joined with +.</div>' : ""}` : "" : r.what === "regain" || r.what === "trackerMax" ? "" : r.value != null && isNaN(+r.value) ? ` <b>(${fxValue(r.value, ctx)} now)</b>` : "";
-    const warn = ["regain", "heal"].includes(r.what) && !["use", "button"].includes(r.when) ? '<div class="small warn">This needs a moment to happen: choose \u201CWhen I use it\u201D or \u201COnly when I press its button\u201D.</div>' : r.what === "tempHp" && !["spend", "spendBloodied", "button", "use"].includes(r.when) ? '<div class="small warn">Temporary Hit Points need a moment to be given: choose \u201CWhen you spend\u2026\u201D or \u201COnly when I press its button\u201D.</div>' : "";
+    const DO = ["use", "button", "modeOn", "modeOff"];
+    const warn = ["regain", "heal", "insp", "cond", "exh"].includes(r.what) && !DO.includes(r.when) ? '<div class="small warn">This needs a moment to happen: choose \u201CWhen I use it\u201D, \u201CWhen a mode comes on / goes off\u201D or \u201COnly when I press its button\u201D.</div>' : r.what === "tempHp" && ![...DO, "spend", "spendBloodied"].includes(r.when) ? '<div class="small warn">Temporary Hit Points need a moment to be given: choose \u201CWhen you spend\u2026\u201D, \u201CWhen I use it\u201D, a mode coming on, or \u201COnly when I press its button\u201D.</div>' : FX_MODE_WHENS.includes(r.when) && !r.mode ? '<div class="small warn">Choose which mode.</div>' : "";
     q(".fx-prev").innerHTML = `<span class="muted small">The sheet will do:</span> ${esc(fxText(r))}${now3}${warn}`;
   }
   function fxWhenOk(what) {
     if (what === "note") return FX_WHEN.map((x) => x[0]);
-    if (what === "regain" || what === "heal") return ["use", "button"];
-    if (what === "tempHp") return ["spend", "spendBloodied", "use", "button"];
-    return ["always", "bloodied", "zeroHp", "button"];
+    if (["regain", "heal", "insp", "cond", "exh"].includes(what)) return ["use", "button", "modeOn", "modeOff"];
+    if (what === "tempHp") return ["spend", "spendBloodied", "use", "button", "modeOn", "modeOff"];
+    return ["always", "bloodied", "zeroHp", "mode", "button"];
   }
   function fxWhenHelp(what, when) {
     const note = what === "note";
@@ -18716,16 +18859,19 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       spend: "Each time any button spends one of the tracker you choose below, the sheet does it then.",
       spendBloodied: "Each time any button spends one of the tracker you choose below while you\u2019re Bloodied, the sheet does it then.",
       use: "When you press this feature\u2019s Use button in Actions, the sheet does it then.",
-      button: "Nothing happens by itself: a \u25B6 Do it now button appears on this feature\u2019s panel, and the sheet does it when you press it."
+      button: "Nothing happens by itself: a \u25B6 Do it now button appears on this feature\u2019s panel, and the sheet does it when you press it.",
+      mode: "Counts only while the mode you choose below is switched on (\u26A1 Modes), and stops when it goes off.",
+      modeOn: "Done each time the mode you choose below is switched on.",
+      modeOff: "Done each time the mode you choose below goes off: switched off, ended by the Turn button, or at the end of a battle."
     }[when] || "";
     return t ? `<span class="muted">${ico("fa:circle-info")} ${esc(t)}</span>` : "";
   }
   var fxFormulaCtx = () => ({ ma: D.martialArtsDie || "", level: D.totalLevel, pb: D.pb, mods: D.mods, classLevels: Object.fromEntries((D.classes || []).map((k) => [k.cls, k.level])) });
   var rollExprOk = (e) => /^[+-]?(\d*d\d+|\d+)([+-](\d*d\d+|\d+))*$/i.test(String(e || ""));
-  async function fxRun(src, when) {
-    const rows = fxOnUse(CL(), src, when);
+  async function fxRun(src, when, rows0 = null, title = null) {
+    const rows = rows0 || fxOnUse(CL(), src, when);
     if (!rows.length) return false;
-    const said = [];
+    const said = [], nm2 = title || String(src || "").replace(/^[^:]*:\s*/, "");
     for (const r of rows) {
       if (r.what === "regain") {
         const t = derive(CL(), LB()).trackers.find((x) => x.key === r.sub);
@@ -18737,13 +18883,27 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         if (n2 > 0) await apply(useTracker(CL(), LB(), t.key, -n2));
         said.push(n2 > 0 ? `${esc(t.label)} +${n2} (back to ${t.left + n2}/${t.max})` : `${esc(t.label)} already full`);
       } else if (r.what === "heal") {
-        const f = fxFormula(r.value, fxFormulaCtx()), rr = rollExpr(f.expr);
-        if (!rr) {
-          said.push("Hit Points: the formula can\u2019t be read (\u270E Set up effects)");
+        const f = fxFormula(r.value, fxFormulaCtx());
+        const flat = /\dd\d/.test(f.expr) ? null : rollExpr(f.expr);
+        const got = flat ? flat.total : await askRolled(`${nm2}: Hit Points back`, `Regain ${fxFormulaText(r.value)} (${f.expr}).`, f.expr);
+        if (got == null) {
+          said.push("Hit Points: skipped");
           continue;
         }
-        await apply(heal(CL(), LB(), rr.total));
-        said.push(`regained <b>${rr.total} Hit Points</b> (${esc(f.expr)}: ${rr.parts.map((p) => p.rolls ? `[${p.rolls.join(", ")}]` : p.flat != null ? p.flat < 0 ? `\u2212 ${-p.flat}` : `+ ${p.flat}` : "").join(" ")})`);
+        await apply(heal(CL(), LB(), got));
+        said.push(`regained <b>${got} Hit Points</b>`);
+      } else if (r.what === "insp") {
+        if (!CL().play?.inspiration) await apply(setInspiration(CL(), true));
+        said.push("Heroic Inspiration");
+      } else if (r.what === "cond") {
+        if (r.sub && !(CL().play?.conditions || []).some((x) => condName(x) === r.sub)) {
+          await apply(toggleCondition(CL(), r.sub));
+          said.push(esc(r.sub));
+        }
+      } else if (r.what === "exh") {
+        const before = +CL().play?.exhaustion || 0;
+        await apply(setExhaustion(CL(), before + Math.max(1, +r.value || 1)));
+        said.push(`Exhaustion ${before} \u2192 ${+CL().play?.exhaustion || 0}`);
       } else if (r.what === "tempHp") {
         const n2 = fxValue(r.value, { mods: D.mods, pb: D.pb }), had = +CL().play?.temp || 0;
         if (n2 > had) {
@@ -18752,8 +18912,101 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         } else said.push(`Temporary Hit Points: you already have ${had}`);
       }
     }
-    toast(`<b>${esc(src.replace(/^[^:]*:\s*/, ""))}:</b> ${said.join("; ")}`, "ok done", 6e3, true);
+    toast(`<b>${esc(title || src.replace(/^[^:]*:\s*/, ""))}:</b> ${said.join("; ")}`, "ok done", 6e3, true);
     return true;
+  }
+  var wordsOnUse2 = (text, own) => wordsOnUse(text, D.trackers || [], own?.key, trackerName);
+  var wordsNow2 = (s) => wordsNow(s, D);
+  async function askRolled(title, line, dice) {
+    const v = await ask(
+      title,
+      `<p class="small">${esc(line)}</p><p class="small muted">Type the total, or tap <b>Roll for me</b>${dice ? ` (${esc(dice)})` : ""}.</p>
+    <div class="dawn-row"><input type="number" inputmode="numeric" class="num" min="0" placeholder="Total" id="arN" aria-label="${esc(title)}" style="width:92px">${dice ? `<button type="button" class="sm" id="arMe">${ico("fa:dice")} Roll for me</button>` : ""}</div>`,
+      [{ label: "Skip", value: false }, { label: "Add", value: true, kind: "primary" }],
+      {
+        onBody: (ev) => {
+          const b = ev.target.closest("#arMe");
+          if (!b) return;
+          const r = rollExpr(dice);
+          if (!r) return;
+          $("#arN").value = r.total;
+          b.innerHTML = `${ico("fa:dice")} ${esc(dice)}: ${r.parts.map((q) => q.rolls ? `[${q.rolls.join(", ")}]` : q.flat != null ? q.flat < 0 ? `\u2212 ${-q.flat}` : `+ ${q.flat}` : "").join(" ")} = ${r.total}`;
+        }
+      }
+    );
+    const raw = $("#arN")?.value;
+    const n2 = Math.floor(+raw);
+    return v && raw !== "" && n2 >= 0 ? n2 : null;
+  }
+  async function useTrackerNow(key2, n2 = 1) {
+    const tk = (D.trackers || []).find((x) => x.key === key2);
+    await apply(useTracker(CL(), LB(), key2, n2));
+    if (!tk || n2 <= 0) return;
+    const srcs = fxSourcesOfTracker(tk);
+    for (const src of srcs) await fxRun(src, "use");
+    if (srcs.length) return;
+    const f = ownOf(tk);
+    if (!f) return;
+    await runWordEffects(f.name, wordsOnUse2(f.text, tk));
+  }
+  async function runWordEffects(name, effects) {
+    const f = { name };
+    const said = [];
+    for (const e of effects) {
+      if (e.what === "regain") {
+        const t = derive(CL(), LB()).trackers.find((x) => x.key === e.tracker.key);
+        if (!t) continue;
+        const k = e.all ? t.used : Math.min(t.used, e.n);
+        if (k > 0) await apply(useTracker(CL(), LB(), t.key, -k));
+        said.push(k > 0 ? `${esc(trackerName(t.label))} +${k} (${t.left + k}/${t.max})` : `${esc(trackerName(t.label))} already full`);
+      } else {
+        const w = wordsNow2(e.s), hp = e.what === "heal";
+        const got = w.amount != null ? w.amount : await askRolled(`${f.name}: ${hp ? "Hit Points back" : "Temporary Hit Points"}`, w.text, w.dice);
+        if (got == null) {
+          said.push(`${hp ? "Hit Points" : "Temporary Hit Points"}: skipped`);
+          continue;
+        }
+        if (hp) {
+          await apply(heal(CL(), LB(), got));
+          said.push(`+${got} Hit Points`);
+        } else if (got > (+CL().play?.temp || 0)) {
+          await apply(setTempHp(CL(), got));
+          said.push(`${got} Temporary Hit Points`);
+        } else said.push(`Temporary Hit Points: you already have ${+CL().play?.temp || 0}`);
+      }
+    }
+    if (said.length) toast(`<b>${esc(f.name)}:</b> ${said.join("; ")}`, "ok done", 6e3, true);
+  }
+  function wordsOnModeOn(label, c = CL()) {
+    const out = [];
+    let list = [];
+    try {
+      list = ownTexts(c, LB());
+    } catch {
+      return out;
+    }
+    const lab = cleanName2(label || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (lab.length < 3) return out;
+    const re = new RegExp(`\\bWhen(?:ever)? you (?:activate|enter|start|assume|use|go into) (?:your |a |an |the )?${lab}\\b`, "i");
+    for (const o of list) {
+      if ((c.fx?.[o.why]?.rows || []).length) continue;
+      for (const s0 of String(o.text || "").replace(/\s+/g, " ").split(/(?<=[.!?])\s+/)) if (re.test(s0)) {
+        const eff = wordsOnUse2(s0.replace(re, "When you do so"), null);
+        if (eff.length) out.push({ src: o.why, name: o.why.replace(/^[^:]*:\s*/, ""), eff });
+      }
+    }
+    return out;
+  }
+  function ownOf(t) {
+    let list = [];
+    try {
+      list = ownTexts(CL(), LB());
+    } catch {
+      return null;
+    }
+    const want = [t.link, t.label].filter(Boolean).map((x) => fold(cleanName2(String(x).replace(/\s*:\s*charges$/i, ""))));
+    const o = list.find((x) => want.includes(fold(cleanName2(x.why.replace(/^[^:]*:\s*/, "")))));
+    return o ? { name: o.why.replace(/^[^:]*:\s*/, ""), text: o.text || "" } : null;
   }
   var fxSourcesOfTracker = (t) => [...new Set(fxRows(CL()).filter((r) => r.when === "use").map((r) => r.src))].filter((src) => cleanName2(src.replace(/^[^:]*:\s*/, "")) === cleanName2(t.link || "") || cleanName2(src.replace(/^[^:]*:\s*/, "")) === cleanName2(t.label || ""));
   var fxSaveish = (what, sub) => ["save", "allSaves", "conc"].includes(what) || (what === "adv" || what === "dis") && /^(save:|allSaves$|conc$)/.test(sub || "");
@@ -18892,12 +19145,12 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       label,
       `<p class="small">Some of your features count only for certain saves. Tick any this save is for, then roll.</p>
     <div class="sv-ex">${ex.map((e, i) => `<label class="row sv-ex-i"><input type="checkbox" data-svx="${i}"> <span><b>${e.n != null ? `+${e.n}` : e.x === "adv" ? "Advantage" : "Disadvantage"}</b> ${esc(e.label)} <span class="muted small">${esc(e.why)}${e.when ? ` \xB7 ${esc(e.when)}` : ""}${FX_CONDS.some((cn) => on.includes(fold(cn)) && new RegExp(cn, "i").test(e.label)) ? " \xB7 you have this condition now" : ""}</span></span></label>`).join("")}</div>`,
-      [{ label: "Cancel", value: null }, { label: `Roll ${sign(base)}`, value: "roll", kind: "primary" }],
+      [{ label: "Cancel", value: null }, { label: `Roll ${sign2(base)}`, value: "roll", kind: "primary" }],
       {
         onOpen: (el) => el.addEventListener("change", () => {
           const add2 = [...el.querySelectorAll("[data-svx]:checked")].reduce((t, b) => t + (ex[+b.dataset.svx].n || 0), 0);
           const btn = document.querySelector("#dlg[open] .dlg-btns button.primary");
-          if (btn) btn.textContent = `Roll ${sign(base + add2)}`;
+          if (btn) btn.textContent = `Roll ${sign2(base + add2)}`;
         }),
         onBody: () => {
         }
@@ -18925,7 +19178,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (!m.has(key2)) {
       let v = false;
       try {
-        const rd = fxReadings(key2);
+        const rd = fxReadings(key2).filter((x) => !x.info);
         v = rd.length > 0 && rd.every((x) => x.sure);
       } catch {
       }
@@ -18944,7 +19197,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   };
   function ruleText(x) {
     const ab3 = { Strength: "STR", Dexterity: "DEX", Constitution: "CON", Intelligence: "INT", Wisdom: "WIS", Charisma: "CHA" };
-    const now3 = (t) => esc(t).replace(/your (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) modifier/g, (m2, a) => `${m2} <b>(${sign(D.mods?.[ab3[a]] ?? 0)} now)</b>`).replace(/your Proficiency Bonus/g, (m2) => `${m2} <b>(+${D.pb} now)</b>`);
+    const now3 = (t) => esc(t).replace(/your (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) modifier/g, (m2, a) => `${m2} <b>(${sign2(D.mods?.[ab3[a]] ?? 0)} now)</b>`).replace(/your Proficiency Bonus/g, (m2) => `${m2} <b>(+${D.pb} now)</b>`);
     let extra = "";
     const m = /equal to your (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) modifier(?: \(minimum of (\d+))?/.exec(x.ctx || ""), k = /\b(twice|three times|half) that amount\b/i.exec(x.s || "");
     if (m && k) {
@@ -18975,7 +19228,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   }
   async function bloodiedNow() {
     const df = dmgDefs() || {}, d = derive(CL(), LB());
-    const live = [...(d.featDmg || []).filter((x) => x.state).map((x) => `${sign(x.v)} damage (${x.why})`), ...["saves", "checks", "init", "attacks", "resist", "immune"].flatMap((k) => (df[k] || []).filter((e) => e.state === "bloodied").map((e) => `${e.what} (${e.why})`))];
+    const live = [...(d.featDmg || []).filter((x) => x.state).map((x) => `${sign2(x.v)} damage (${x.why})`), ...["saves", "checks", "init", "attacks", "resist", "immune"].flatMap((k) => (df[k] || []).filter((e) => e.state === "bloodied").map((e) => `${e.what} (${e.why})`))];
     const notes = (df.stateNotes || []).filter((x) => x.state === "bloodied");
     if (live.length || notes.length) toast(`<b>Bloodied.</b> ${live.length ? `Now on: ${esc(live.join("; "))}.` : ""}${notes.length ? ` Remember: ${notes.map((x) => `<b>${esc(x.why.replace(/^[^:]*:\s*/, ""))}</b>: ${ruleText(x)}`).join(" ")}` : ""}`, "alert", 1e4, true);
     await inspOn("bloodied", "Bloodied");
@@ -19020,12 +19273,12 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const slots = castsWithSlots(c, D, s);
     const more = [
       hit?.save ? `<div class="ov-card dc"><div class="k">Save DC</div><div class="v">${hit.dc ?? ""} ${esc(hit.save)}</div></div>` : "",
-      hit?.attack != null ? `<button type="button" class="ov-card atk" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || "")}" title="Roll a spell attack"><div class="k">Spell Atk</div><div class="v">${sign(hit.attack)} <span class="roll-ic">\u{1F3B2}</span></div></button>` : ""
+      hit?.attack != null ? `<button type="button" class="ov-card atk" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || "")}" title="Roll a spell attack"><div class="k">Spell Atk</div><div class="v">${sign2(hit.attack)} <span class="roll-ic">\u{1F3B2}</span></div></button>` : ""
     ].join("");
     const top = "";
-    const hitTxt = !hit ? "" : hit.attack != null ? `${sign(hit.attack)} to hit` : `DC ${hit.dc ?? "?"} ${esc(hit.save)}`;
+    const hitTxt = !hit ? "" : hit.attack != null ? `${sign2(hit.attack)} to hit` : `DC ${hit.dc ?? "?"} ${esc(hit.save)}`;
     const plain = ovPlain();
-    const plainHit = !hit ? "" : hit.attack != null ? `<button type="button" class="ov-roll" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || "")}" title="Roll a spell attack">${sign(hit.attack)} to hit</button>` : hit.save ? `DC ${hit.dc ?? "?"} ${esc(hit.save)} Save` : "";
+    const plainHit = !hit ? "" : hit.attack != null ? `<button type="button" class="ov-roll" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || "")}" title="Roll a spell attack">${sign2(hit.attack)} to hit</button>` : hit.save ? `DC ${hit.dc ?? "?"} ${esc(hit.save)} Save` : "";
     const chips = plain ? "" : [!more && hitTxt ? ovChip("Hit / DC", hitTxt, "half") : "", r && r.effects.length ? ovChip("Effect", effectChip(r, hit), "half") : ""].join("");
     const icons = (s.concentration ? `<span class="ov-ic ov-ici" title="Concentration">${ico("x:conc")}</span>` : "") + (s.ritual ? `<span class="ov-ic ov-ici" title="Ritual">${ico("x:ritual")}</span>` : "");
     const tags = [s.always ? "Always prepared" : s.level > 0 && !s.prepared && slots ? "Not prepared" : "", s.single ? `${perRest(s.single)}${usesN(s.single) ? " \xB7" + usesN(s.single) + " left" : s.single.used ? " \xB7 used" : ""}` : "", s.free ? `Free cast${usesN(s.free) ? " \xB7" + usesN(s.free) + " left" : s.free.used ? " \xB7 Used" : ""}` : "", s.from ? s.from : ""].filter(Boolean);
@@ -19258,7 +19511,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       if (!r) return null;
       if (r.kind === "spell") return spellDetail(r.spellIndex);
       const grp = GROUPS2.find(([g]) => g === r.group)?.[1] || "Action";
-      const hitTxt = !r.hit ? "" : r.hit.attack != null ? `<button class="ov-roll" data-act="aHit" data-key="${esc(r.key)}">${sign(r.hit.attack)}</button>` : r.hit.save ? `DC ${r.hit.dc ?? "?"} ${esc(r.hit.save)}` : esc(r.hit.text || "");
+      const hitTxt = !r.hit ? "" : r.hit.attack != null ? `<button class="ov-roll" data-act="aHit" data-key="${esc(r.key)}">${sign2(r.hit.attack)}</button>` : r.hit.save ? `DC ${r.hit.dc ?? "?"} ${esc(r.hit.save)}` : esc(r.hit.text || "");
       const chips = [ovChip("Range", esc(r.range || "")), hitTxt ? ovChip("Hit / DC", hitTxt, "half") : "", r.effects.length ? ovChip("Effect", effectChip(r, r.hit), "half") : ""].join("");
       const inv = (CL().inventory || []).find((x) => x.id === (r.itemId || r.attackKey));
       const ii = inv ? itemInfo(inv) : null;
@@ -19687,14 +19940,14 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       init: () => {
         if (!on("init")) return false;
         const ni = noteHits(dmgDefs()).init;
-        return cell(sign(D.initiative), p.initAdv ? "Init \u25B2" : "Init", 'data-act="rollInit" aria-label="Roll initiative"', inC + (ni.length ? " has-note" : ""), [inT, ni.length ? `A note from your features: ${[...new Set(ni.map((e) => e.why))].join(", ")} (listed under Skills)` : ""].filter(Boolean).join(". "));
+        return cell(sign2(D.initiative), p.initAdv ? "Init \u25B2" : "Init", 'data-act="rollInit" aria-label="Roll initiative"', inC + (ni.length ? " has-note" : ""), [inT, ni.length ? `A note from your features: ${[...new Set(ni.map((e) => e.why))].join(", ")} (listed under Skills)` : ""].filter(Boolean).join(". "));
       },
-      dc: () => on("dc") && dc ? dcMulti() ? `<div class="vc dc multi" title="${esc(dcGroups().map((g) => `${g.abil} (${g.cls.join(", ")}): save DC ${g.dc}, attack ${sign(g.attack)}`).join("\n"))}"><b class="num">${dcGroups().map((g, gi) => `<span class="dcl${gi ? ` dcg-${Math.min(gi, 3)}` : ""}">${g.dc}<sub>${esc(g.abil)}</sub></span>`).join("")}</b><i>DC</i></div>` : cell(dc.dc, "DC", "", " dc" + dcC, dcT) : "",
+      dc: () => on("dc") && dc ? dcMulti() ? `<div class="vc dc multi" title="${esc(dcGroups().map((g) => `${g.abil} (${g.cls.join(", ")}): save DC ${g.dc}, attack ${sign2(g.attack)}`).join("\n"))}"><b class="num">${dcGroups().map((g, gi) => `<span class="dcl${gi ? ` dcg-${Math.min(gi, 3)}` : ""}">${g.dc}<sub>${esc(g.abil)}</sub></span>`).join("")}</b><i>DC</i></div>` : cell(dc.dc, "DC", "", " dc" + dcC, dcT) : "",
       insp: () => on("insp") && cell(p.inspiration ? "\u25C6" : "\u25C7", "Insp", `data-act="insp" aria-pressed="${!!p.inspiration}" aria-label="Heroic Inspiration ${p.inspiration ? "on" : "off"}"`, " insp" + (p.inspiration ? " on" : "")),
       sr: () => on("sr") && cell(`<span class="ri" aria-hidden="true">${ico("fa:hourglass-half")}</span>SR`, "Rest", 'data-act="shortRest" aria-label="Short Rest" title="Short Rest (1 hour): spend Hit Dice to heal; short-rest uses come back"', " rest sr"),
       lr: () => on("lr") && cell(`<span class="ri" aria-hidden="true">${ico("fa:moon")}</span>LR`, "Rest", 'data-act="longRest" aria-label="Long Rest" title="Long Rest (8 hours): HP, all spell slots, all Hit Dice and every use come back"', " rest lr"),
       battle: () => on("battle") && (inBattle() ? cell(`\u2694<small>R${p.battle.round || 1}</small>`, "Battle", `data-act="dockMin" aria-label="Battle, round ${p.battle.round || 1}: show or hide the battle bar"`, " battle on") : cell("\u2694", "Battle", 'data-act="startBattle" aria-label="Start a battle"', " battle")),
-      pb: () => cell(sign(D.pb), "Prof"),
+      pb: () => cell(sign2(D.pb), "Prof"),
       attacks: () => cell(String(D.attacksPerAction || 1), "Atk", `data-act="attacksSet" aria-label="Attacks per Attack action: ${D.attacksPerAction || 1}"`, " atk", "Attacks per Attack action"),
       die: () => {
         const d = classDieFirst();
@@ -20769,11 +21022,11 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     ${adjustmentsHtml()}</div>
     <div class="qs4">
       ${dcMulti() ? `<div class="qc dc-multi" title="${esc(dcGroups().map((g) => `${g.abil}: ${g.cls.join(", ")}`).join("\n"))}"><span class="l">Save DC</span>${dcGroups().map((g, gi) => `<span class="v num acc${gi ? ` dcg-${Math.min(gi, 3)}` : ""}">${g.dc}<sub>${esc(g.abil)}</sub></span>`).join("")}</div>` : `<div class="qc"><span class="l">Save DC</span><span class="v num acc">${dc ? dc.dc : "\u2013"}</span></div>`}
-      <button class="qc${p.initAdv ? " adv" : ""}" data-act="rollInit"><span class="l">${p.initAdv ? "Initiative (Adv)" : "Initiative"}</span><span class="v num teal">${sign(D.initiative)}</span></button>
+      <button class="qc${p.initAdv ? " adv" : ""}" data-act="rollInit"><span class="l">${p.initAdv ? "Initiative (Adv)" : "Initiative"}</span><span class="v num teal">${sign2(D.initiative)}</span></button>
       <button class="qc sr" data-act="shortRest" title="Short Rest (1 hour): spend Hit Dice to heal; short-rest uses come back"><span class="v">${ico("fa:hourglass-half")}</span><span class="l">Short Rest</span></button>
       <button class="qc lr" data-act="longRest" title="Long Rest (8 hours): HP, all spell slots, all Hit Dice and every use come back"><span class="v">${ico("fa:moon")}</span><span class="l">Long Rest</span></button>
     </div>
-    <div class="qs2 qsn" style="--qn:${2 + (classDieHtml().match(/class="qc"/g) || []).length}"><div class="qc"><span class="l">Prof bonus</span><span class="v num">${sign(D.pb)}</span></div><button class="qc" data-act="attacksSet" title="Attacks per Attack action (Extra Attack). Tap to change."><span class="l">Attacks</span><span class="v num">${D.attacksPerAction}</span></button>${classDieHtml()}</div>
+    <div class="qs2 qsn" style="--qn:${2 + (classDieHtml().match(/class="qc"/g) || []).length}"><div class="qc"><span class="l">Prof bonus</span><span class="v num">${sign2(D.pb)}</span></div><button class="qc" data-act="attacksSet" title="Attacks per Attack action (Extra Attack). Tap to change."><span class="l">Attacks</span><span class="v num">${D.attacksPerAction}</span></button>${classDieHtml()}</div>
     ${conditionsHtml(conds)}
     <div class="qs-btns">
       <button data-act="advCycle" class="${rm ? "on-" + rm : ""}" title="Cycle: Advantage \u2192 Disadvantage \u2192 none. Stays on until changed or End battle."><span class="i">${rm === "adv" ? "\u2191" : rm === "dis" ? "\u2193" : "\u2195\uFE0E"}</span><span class="l">${rm === "adv" ? "Adv" : rm === "dis" ? "Disadv" : "Adv"}</span></button>
@@ -20847,17 +21100,17 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const c = CL(), lib = LB(), docs = [];
     const st = (name, sub, text, sel, boost = 6) => docs.push({ kind: "stat", name, sub, text, go: { tab: "stats", sel }, boost });
     for (const [k, v] of Object.entries(D.passives || {})) st(`Passive ${k}`, String(v), `passive ${k} score 10 + ${k} skill`, "#passivesCard", 8);
-    for (const [k, v] of Object.entries(D.skills || {})) st(k, sign(v.bonus), `skill check ${v.ability || ""} ${v.prof === 2 ? "expertise" : v.prof ? "proficient" : ""}`, "#skillsCard");
+    for (const [k, v] of Object.entries(D.skills || {})) st(k, sign2(v.bonus), `skill check ${v.ability || ""} ${v.prof === 2 ? "expertise" : v.prof ? "proficient" : ""}`, "#skillsCard");
     for (const k of ABILITIES) {
-      st(`${ABILITY_NAMES[k]} saving throw`, sign(D.saves[k].bonus), `save ${k}`, "#savesCard");
-      st(ABILITY_NAMES[k], `${D.scores[k]} (${sign(D.mods[k])})`, `ability score modifier ${k}`, "#abilCard");
+      st(`${ABILITY_NAMES[k]} saving throw`, sign2(D.saves[k].bonus), `save ${k}`, "#savesCard");
+      st(ABILITY_NAMES[k], `${D.scores[k]} (${sign2(D.mods[k])})`, `ability score modifier ${k}`, "#abilCard");
     }
     st("Armor Class", String(D.ac), "AC armour armor", ".qs");
     st("Hit Points", `${currentHp(c, D)}/${D.hpMax}`, "HP hit points", ".qs");
     st("Speed", `${D.speed} ft.`, "speed walking", ".qs");
-    st("Initiative", sign(D.initiative), "initiative", ".qs");
-    st("Proficiency Bonus", sign(D.pb), "proficiency bonus", ".qs");
-    for (const x of D.casting || []) st(`Spell save DC (${x.cls})`, String(x.dc), `spell attack ${sign(x.attack)} spellcasting ${x.ability || ""}`, ".qs");
+    st("Initiative", sign2(D.initiative), "initiative", ".qs");
+    st("Proficiency Bonus", sign2(D.pb), "proficiency bonus", ".qs");
+    for (const x of D.casting || []) st(`Spell save DC (${x.cls})`, String(x.dc), `spell attack ${sign2(x.attack)} spellcasting ${x.ability || ""}`, ".qs");
     for (const sp of characterSpells(c, lib)) docs.push({ kind: "spell", name: sp.name, text: `${sp.from || ""} ${Object.values(sp.entry?.fields || {}).join(" ")} ${sp.entry?.text || ""}`, sub: sp.level ? ORD3[sp.level] : "Cantrip", go: { tab: "spells", side: { kind: "details", id: "sp:" + sp.index } }, boost: 5 });
     for (const r of state.actRows && state.actRows.length ? state.actRows : actionRows(c, lib, D)) if (r.kind !== "spell") docs.push({ kind: "action", name: r.name, text: `${r.tag || ""} ${r.text || ""} ${r.from || ""}`, sub: r.tag, go: { tab: "actions", side: { kind: "action", key: r.key } }, boost: 4 });
     const grab = (html, tab, kind, re) => {
@@ -21273,7 +21526,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   function adjustmentsHtml() {
     const c = state.char, p = c.play || {}, t = p.tempAdjust || {}, hpAdj = +c.adjust?.hpMax || 0;
     const cell = (label, k, v, title) => `<label class="adj${v ? " set" : ""}" title="${title}"><span class="l">${label}</span><span class="adj-in"><input type="number" inputmode="numeric" data-act="qsAdj" data-k="${k}" value="${v || ""}" placeholder="\u2014"><button type="button" data-act="qsAdjReset" data-k="${k}" aria-label="Reset ${label}">\u21BB</button></span></label>`;
-    const active = [t.ac ? `AC ${sign(t.ac)}` : "", t.speed ? `Speed ${sign(t.speed)}` : "", t.saveDc ? `Save DC ${sign(t.saveDc)}` : "", hpAdj ? `Max HP ${sign(hpAdj)}` : "", p.initAdv ? "Init Adv" : ""].filter(Boolean);
+    const active = [t.ac ? `AC ${sign2(t.ac)}` : "", t.speed ? `Speed ${sign2(t.speed)}` : "", t.saveDc ? `Save DC ${sign2(t.saveDc)}` : "", hpAdj ? `Max HP ${sign2(hpAdj)}` : "", p.initAdv ? "Init Adv" : ""].filter(Boolean);
     const rn = c.restNotes || {};
     return `<details class="qs-fold" data-fold="adj"${state.folds?.adj ? " open" : ""}><summary><span class="grow">Adjustments</span>${active.length ? `<span class="small amber">${esc(active.join(" \xB7 "))}</span>` : ""}</summary>
     <div class="adj-grid">${cell("AC \xB1", "ac", t.ac, "For this fight: cleared by End battle")}${cell("Max HP \xB1", "hpMax", hpAdj, hpAdj ? `Ends: ${(HP_MAX_RESETS.find(([k]) => k === (c.adjust?.hpMaxReset || "never")) || [])[1]}` : "New changes last until a Long Rest (Set HP exactly to choose)")}${cell("Temp HP", "temp", +p.temp || 0, "Temporary hit points")}
@@ -21364,7 +21617,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       return [];
     }
   })()).filter((r) => r.tracker && r.tracker.key === t.key && r.key);
-  async function trackerEditDialog(key2) {
+  async function trackerEditDialog(key2, pre = null) {
     const c = CL(), t = key2 ? (c.trackers || []).find((x) => x.key === key2) : null;
     const d = key2 ? D.trackers.find((x) => x.key === key2) : null;
     const usesFormula = !!(t && (t.maxFormula || t.column));
@@ -21373,7 +21626,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       `
     ${t && !t.custom ? `<label>Friendly name <input id="teNick" value="${esc(t.nick || "")}" placeholder="${esc(trackerName(t.label))}"></label>
     <p class="small muted">What the sheet shows for it. Leave empty to use its own name. The sheet still knows it as <b>${esc(t.label)}</b>, so it keeps working with its feature.</p>
-    <input id="teLabel" type="hidden" value="${esc(t.label)}">` : `<label>Name <input id="teLabel" value="${esc(t?.label || "")}" placeholder="e.g. Bardic Inspiration"></label>`}
+    <input id="teLabel" type="hidden" value="${esc(t.label)}">` : `<label>Name <input id="teLabel" value="${esc(t?.label || pre?.label || "")}" placeholder="e.g. Bardic Inspiration"></label>`}
     <div class="row wrap"><label class="grow">Uses <input id="teMax" type="number" min="0" value="${t ? t.column ? d?.max ?? 0 : +t.max || d?.max || 0 : 1}" ${usesFormula ? "disabled" : ""}></label>
       <label class="grow">or a formula <input id="teFormula" value="${esc(t?.maxFormula || "")}" placeholder="PROF, CHA, MAX(1, WIS), LVL*5"></label></div>
     ${t?.column ? `<p class="small muted">Follows the ${esc(t.column.name)} column of the ${esc(t.column.cls)} table. Typing a number or formula replaces that.</p>` : ""}
@@ -21394,7 +21647,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       <label class="grow">From level <input id="teMin" type="number" min="1" max="20" value="${t?.minLevel || ""}" placeholder="any"></label></div>
     <p id="teNow" class="small fb-now"></p>
     ${formulaHelperHtml()}
-    <label>\u25C6 Details link: what its Details button shows ${linkPickerHtml(t?.link || t?.actionLink || "", t?.label || "")}</label>
+    <label>\u25C6 Details link: what its Details button shows ${linkPickerHtml(t?.link || t?.actionLink || pre?.link || "", t?.label || pre?.label || "")}</label>
     <p class="small muted">Formulas by hand: PROF (proficiency bonus), STR\u2026CHA (modifiers), LVL (level), e.g. <code>MAX(1, CHA)</code> or <code>LVL>=17?3:LVL>=13?2:1</code>.</p>`,
       [...t ? [{ label: "Delete", value: "del", kind: "danger" }] : [], { label: "Cancel", value: null }, { label: t ? "Save" : "Add", value: "save", kind: "primary" }],
       {
@@ -21460,9 +21713,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     }
   }
   function formulaHelperHtml() {
-    const abil = ABILITIES.map((ab3) => `<option value="${ab3}">${ABILITY_NAMES[ab3]} modifier (${sign(D.mods[ab3])})</option>`).join("");
+    const abil = ABILITIES.map((ab3) => `<option value="${ab3}">${ABILITY_NAMES[ab3]} modifier (${sign2(D.mods[ab3])})</option>`).join("");
     return `<details class="fb"><summary>Help me write a formula</summary>
-    <div class="row wrap"><label class="grow">Uses equal to <select id="fbBase"><option value="PROF">Proficiency bonus (${sign(D.pb)})</option>${abil}<option value="LVL">Level</option><option value="LVLx">Level \xD7 a number</option><option value="HALFD">Half level, rounded down</option><option value="HALFU">Half level, rounded up</option><option value="N">A fixed number</option></select></label>
+    <div class="row wrap"><label class="grow">Uses equal to <select id="fbBase"><option value="PROF">Proficiency bonus (${sign2(D.pb)})</option>${abil}<option value="LVL">Level</option><option value="LVLx">Level \xD7 a number</option><option value="HALFD">Half level, rounded down</option><option value="HALFU">Half level, rounded up</option><option value="N">A fixed number</option></select></label>
       <label style="width:90px">Number <input id="fbN" type="number" min="0" value="5"></label></div>
     <div class="row wrap"><label class="grow">Plus <select id="fbAdd"><option value="">nothing</option><option value="PROF">proficiency bonus</option>${ABILITIES.map((ab3) => `<option value="${ab3}">${ABILITY_NAMES[ab3]} modifier</option>`).join("")}</select></label>
       <label class="row small"><input type="checkbox" id="fbMin" checked> At least 1</label></div>
@@ -21683,7 +21936,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const a = k ? by[k] : D.spellAttackAd;
     return a?.x === "none" ? null : a?.x || null;
   };
-  var modeNum = (v) => isModeDie(v) ? `+${String(v).trim()}` : isModeRef(v) ? /^\s*-/.test(v) ? String(v).trim() : `+${String(v).trim()}` : sign(+v);
+  var modeNum = (v) => isModeDie(v) ? `+${String(v).trim()}` : isModeRef(v) ? /^\s*-/.test(v) ? String(v).trim() : `+${String(v).trim()}` : sign2(+v);
   var modeStatLabel = (st, ad = false) => {
     const [k, a] = String(st).split(":");
     const base = ((ad ? MODE_AD : MODE_STATS).find(([x]) => x === k) || MODE_AD.find(([x]) => x === k) || [k, k])[1];
@@ -21743,7 +21996,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     return { character: c, names };
   }
   function modesAfter(c, keys, prefs = actionPrefs(c)) {
-    const lines = [];
+    const lines = [], heals = [];
     {
       const gb = gearBack(c, keys);
       c = gb.character;
@@ -21753,6 +22006,17 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const m = prefs.modes[k], af = m?.after;
       if (!af) continue;
       const label = m.label || k, bits = [];
+      if (af.regain?.tracker) {
+        const t = derive(c, LB()).trackers.find((x) => x.key === af.regain.tracker);
+        if (t) {
+          const n2 = af.regain.n === "all" ? t.used : Math.min(t.used, +af.regain.n || 1);
+          if (n2 > 0) {
+            c = useTracker(c, LB(), t.key, -n2).character;
+            bits.push(`${trackerName(t.label)} +${n2}`);
+          }
+        }
+      }
+      if (af.heal) heals.push({ label, heal: af.heal });
       if (+af.exh) {
         const before = +c.play?.exhaustion || 0;
         c = setExhaustion(c, before + +af.exh).character;
@@ -21765,16 +22029,21 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       if (af.note) bits.push(af.note);
       if (bits.length) lines.push(`<p><b>\u26A1 ${esc(label)} ended:</b> ${bits.map(esc).join(". ")}</p>`);
     }
-    return { character: c, lines };
+    return { character: c, lines, heals, keys: keys.map((k) => [k, prefs.modes[k]?.label || k]) };
   }
-  var showAfter = (lines) => lines.length ? ask("Mode ended", lines.join(""), [{ label: "OK", value: null, kind: "primary" }]) : null;
+  var showAfter = async (af) => {
+    for (const h of af?.heals || []) await modeRegainRun(h.label, null, h.heal);
+    for (const [k, l] of af?.keys || []) await fxRun(null, "modeOff", fxOnMode(CL(), k, "modeOff"), `\u26A1 ${l} ended`);
+    const lines = af?.lines || [];
+    return lines.length ? ask("Mode ended", lines.join(""), [{ label: "OK", value: null, kind: "primary" }]) : null;
+  };
   async function modeToggle(key2) {
     const c = CL(), m = actionPrefs(c).modes[key2] || {}, on = (c.play?.activeModes || []).includes(key2), label = m.label || key2;
     if (on) {
       const af = modesAfter(toggleMode(c, key2).character, [key2]);
       await apply({ character: af.character, events: [] });
       toast(`\u26A1 ${esc(label)} off`);
-      return showAfter(af.lines);
+      return showAfter(af);
     }
     const row = actRow(key2), fromText = row?.text ? suggestMode(row.text, { columns: D.columns }).effects.filter((e) => e.value === "die" && !modeEffects(m).some((x) => x.stat === e.stat)) : [];
     let mode = m;
@@ -21830,6 +22099,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const temp = modeEffects(m).filter((e) => e.stat === "tempHp").reduce((n2, e) => Math.max(n2, effNow(e, values || {}, ctx)), 0);
     if (temp > 0) next = setTempHp(next, temp).character;
     await apply({ character: next, events: [] });
+    if (m.onRegain || m.onHeal) await modeRegainRun(label, m.onRegain, m.onHeal);
+    await fxRun(null, "modeOn", fxOnMode(CL(), key2, "modeOn"), `\u26A1 ${label}`);
+    for (const w of wordsOnModeOn(label)) await runWordEffects(w.name, w.eff);
     const what = modeNowText(mode, values || {}, ctx), u = until ?? mode.duration ?? "";
     const cur = actionPrefs(CL()).modes[key2] || mode;
     if (!what && !modeEffects(cur).length && !(cur.adv || []).length && !(cur.resist || []).length && !cur.notes && !cur.onInsp && !cur.spend && !cur.after && !(cur.unequip || []).length && !(cur.equip || []).length && !(cur.shows || []).length) {
@@ -21839,15 +22111,48 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     toast(`\u26A1 ${esc(label)} on${what ? `: ${esc(what)}` : ""}${u === "turn" ? " until your next turn" : u === "battle" ? " until the battle ends" : ""}${!what && mode.notes ? ` \xB7 ${esc(mode.notes)}` : ""}`, values ? "alert" : "");
   }
   function modeRowHtml(kind, st = "", val = "", why = "", only = "") {
-    const [k, arg] = String(st).split(":");
+    const i0 = String(st).indexOf(":"), k = i0 < 0 ? String(st) : String(st).slice(0, i0), arg = i0 < 0 ? void 0 : String(st).slice(i0 + 1);
     const list = kind === "num" ? MODE_STATS : MODE_AD;
     const sub = modeSubOptions(k, arg);
     return `<div class="row me-row${why ? " me-new" : ""}" data-me="${kind}"${why ? ` title="From its text: ${esc(why)}"` : ""}><select class="me-stat">${list.map(([x, l]) => `<option value="${x}" ${x === k ? "selected" : ""}>${l}</option>`).join("")}</select><select class="me-sub" ${sub ? "" : "hidden"}>${sub}</select>${kind === "num" ? `<input class="me-val" value="${esc(val || "")}" placeholder="+2, INT, PB, 1d8" list="meVals" autocomplete="off">` : `<select class="me-val"><option value="adv" ${val !== "dis" ? "selected" : ""}>Advantage</option><option value="dis" ${val === "dis" ? "selected" : ""}>Disadvantage</option></select>`}<label class="me-only"><span>Only for</span><input value="${esc(only || "")}" placeholder="optional, e.g. Strength attacks, melee attacks, Sorcerer spells"></label><button type="button" class="sm" data-me-del aria-label="Remove">\u2715</button></div>`;
   }
   function modeSubOptions(k, arg) {
+    if (k === "trackerMax") return (D?.trackers || []).filter((t) => t.active !== false).map((t) => `<option value="${esc(t.key)}" ${t.key === arg ? "selected" : ""}>${esc(tkFull(t))}</option>`).join("");
     if (k === "saveDc") return [["", "All my spells"], ...(D?.casting || []).filter((x) => x.type !== "other").map((x) => [x.cls, `${x.cls} spells only`])].map(([v, l]) => `<option value="${esc(v)}" ${v === (arg || "") ? "selected" : ""}>${esc(l)}</option>`).join("");
     const opts = k === "save" || k === "check" ? ABILITIES.map((a) => [a, ABILITY_NAMES[a]]) : k === "skill" ? Object.keys(SKILLS).map((n2) => [n2, n2]) : k === "passive" ? [["Perception", "Perception"], ["Insight", "Insight"], ["Investigation", "Investigation"]] : null;
     return opts ? opts.map(([v, l]) => `<option value="${esc(v)}" ${v === arg ? "selected" : ""}>${esc(l)}</option>`).join("") : "";
+  }
+  function modeRegainHtml(id, regain = null, heal2 = "") {
+    const tks = (D.trackers || []).filter((t) => t.active !== false);
+    return `<div class="row wrap small"><label>Gives back uses of <select id="${id}Reg"><option value="">Nothing</option>${tks.map((t) => `<option value="${esc(t.key)}" ${regain?.tracker === t.key ? "selected" : ""}>${esc(tkFull(t))}</option>`).join("")}</select></label>
+    <label>How many <select id="${id}RegN">${[["all", "All"], ["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"]].map(([v, l]) => `<option value="${v}" ${String(regain?.n ?? "all") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>
+    <label class="small">Hit Points back <input id="${id}Heal" value="${esc(heal2 || "")}" placeholder="e.g. 1d10+LVL:Fighter, or CON"></label>`;
+  }
+  function modeRegainRead(id) {
+    const v = (x) => document.getElementById(id + x)?.value ?? "";
+    return { regain: v("Reg") ? { tracker: v("Reg"), n: v("RegN") === "all" ? "all" : +v("RegN") || 1 } : null, heal: v("Heal").trim() };
+  }
+  async function modeRegainRun(label, regain, heal2) {
+    const said = [];
+    if (regain?.tracker) {
+      const t = derive(CL(), LB()).trackers.find((x) => x.key === regain.tracker);
+      if (t) {
+        const k = regain.n === "all" ? t.used : Math.min(t.used, +regain.n || 1);
+        if (k > 0) await apply(useTracker(CL(), LB(), t.key, -k));
+        said.push(k > 0 ? `${esc(trackerName(t.label))} +${k} (${t.left + k}/${t.max})` : `${esc(trackerName(t.label))} already full`);
+      }
+    }
+    if (heal2) {
+      const f = fxFormula(heal2, fxFormulaCtx());
+      const flat = /\dd\d/.test(f.expr) ? null : rollExpr(f.expr);
+      const got = flat ? flat.total : await askRolled(`${label}: Hit Points back`, `Regain ${fxFormulaText(heal2)} (${f.expr}).`, f.expr);
+      if (got == null) said.push("Hit Points: skipped");
+      else {
+        await apply(heal(CL(), LB(), got));
+        said.push(`+${got} Hit Points`);
+      }
+    }
+    if (said.length) toast(`<b>\u26A1 ${esc(label)}:</b> ${said.join("; ")}`, "ok done", 6e3, true);
   }
   function readModeRows(root) {
     const effects = [], adv = [];
@@ -21869,7 +22174,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   var sharedTk = (r) => r.tracker && r.spendN != null;
   function actionCells(r, { leftCast = false } = {}) {
     const k = esc(r.key);
-    const hit = !r.hit ? '<span class="muted nil">\u2014</span>' : r.hit.attack !== void 0 && r.hit.attack !== null ? `<button class="hit${r.kind === "spell" ? dcCls(null, r.hit.attack) : ""}" data-act="aHit" data-key="${k}" title="Roll to hit">${sign(r.hit.attack)}</button>` : r.hit.save ? `<span class="dc${r.kind === "spell" ? dcCls(r.hit.dc) : ""}">${r.hit.dc ? `DC ${r.hit.dc} ` : ""}${esc(r.hit.save)}</span>` : r.hit.text ? `<span class="dc">${esc(r.hit.text)}</span>` : '<span class="muted nil">\u2014</span>';
+    const hit = !r.hit ? '<span class="muted nil">\u2014</span>' : r.hit.attack !== void 0 && r.hit.attack !== null ? `<button class="hit${r.kind === "spell" ? dcCls(null, r.hit.attack) : ""}" data-act="aHit" data-key="${k}" title="Roll to hit">${sign2(r.hit.attack)}</button>` : r.hit.save ? `<span class="dc${r.kind === "spell" ? dcCls(r.hit.dc) : ""}">${r.hit.dc ? `DC ${r.hit.dc} ` : ""}${esc(r.hit.save)}</span>` : r.hit.text ? `<span class="dc">${esc(r.hit.text)}</span>` : '<span class="muted nil">\u2014</span>';
     const eff = r.effects.length ? r.effects.map((e, i) => e.dice ? `<button class="dmg${e.type === "heal" ? " heal" : ""}" data-act="aDmg" data-key="${k}" data-i="${i}" title="Roll ${esc(e.dice)}">${esc(e.dice)} <span class="dt">${dtIco(e.type)}${esc(e.type === "heal" ? "heal" : e.type)}${e.note ? " \xB7 " + esc(e.note) : ""}</span>${r.upcast ? ' <span class="up" title="More with a higher slot">\u25B2</span>' : ""}</button>${maybeHtml(e)}` : `<span class="eff-t">${esc(e.text).replace(/\//g, "/\u200B")}${r.upcast ? " \u25B2" : ""}</span>`).join("") : '<span class="muted nil">\u2014</span>';
     const tr = r.tracker;
     const uses = !tr ? "" : tr.type === "ward" || tr.type === "dice" ? `<span class="tag ${tkOut(tr) ? "miss" : "r"}" title="${esc(tkFull(tr))}">${esc(specialState(tr))}</span>` : sharedTk(r) ? `<span class="tag ${tr.left >= spendOf(r) ? "r" : "miss"}" title="${esc(tkFull(tr))}${r.vary ? " \xB7 you choose how many" : ""}">${tr.left}/${tr.max} ${esc(tkName(tr))}${r.vary ? "" : ` \xB7 U: ${spendOf(r)}`}</span>` : `<span class="tag ${tr.left ? "r" : "miss"}" title="${esc(tkFull(tr))}">${esc(usedShort(usesWord(tr.label, r.name), tr.used, tr.max))}</span>`;
@@ -21971,7 +22276,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   };
   function hitNice(r, k) {
     if (!r.hit) return "";
-    if (r.hit.attack !== void 0 && r.hit.attack !== null) return `<button class="hit${r.kind === "spell" ? dcCls(null, r.hit.attack) : ""}" data-act="aHit" data-key="${k}" title="Roll to hit">${sign(r.hit.attack)}</button>`;
+    if (r.hit.attack !== void 0 && r.hit.attack !== null) return `<button class="hit${r.kind === "spell" ? dcCls(null, r.hit.attack) : ""}" data-act="aHit" data-key="${k}" title="Roll to hit">${sign2(r.hit.attack)}</button>`;
     if (r.hit.save) return `<span class="dc${r.kind === "spell" ? dcCls(r.hit.dc) : ""}" title="${esc(`${r.hit.save} save${r.hit.dc ? `, DC ${r.hit.dc}` : ""}`)}"><small>${esc(r.hit.save)}</small>${r.hit.dc ? ` ${r.hit.dc}` : ""}</span>`;
     return r.hit.text ? `<span class="dc">${esc(r.hit.text)}</span>` : "";
   }
@@ -22058,7 +22363,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       toast(`${esc(r.name)}: ${esc(e.dice)}`);
       return;
     }
-    const detail = res.parts.map((p) => p.rolls ? p.rolls.join(" + ") : sign(p.flat)).join(" ");
+    const detail = res.parts.map((p) => p.rolls ? p.rolls.join(" + ") : sign2(p.flat)).join(" ");
     const what = e.type === "heal" ? "healing" : e.type;
     logRoll(`${r.name}${crit ? " (critical)" : ""}: ${res.total} ${what} (${detail})`);
     state.rolls = state.rolls.slice(0, 30);
@@ -22130,7 +22435,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     );
     if (v === "pin") return toggleBattlePin(bKey(r));
     if (v === "cast") return castDialog(r.spellIndex);
-    if (v === "use") return apply(useTracker(CL(), LB(), r.tracker.key, 1));
+    if (v === "use") return useTrackerNow(r.tracker.key, 1);
     if (v === "mode") return modeToggle(r.key);
     if (v === "edit") return actionEdit(r);
   }
@@ -22229,6 +22534,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         <label class="row small me-ck"><input type="checkbox" id="aeInsp" ${m.onInsp ? "checked" : ""}> Gives me Heroic Inspiration</label>
         <label class="small">Uses one of <select id="aeSpend"><option value="">Nothing</option>${(D.trackers || []).map((t) => `<option value="${esc(t.key)}" ${m.spend === t.key ? "selected" : ""}>${esc(tkFull(t))} (${t.left}/${t.max})</option>`).join("")}<option value="__new">+ A new tracker for ${esc(r.name)}</option></select></label>
         <div id="aeNewTk" class="row wrap small" hidden><label>Uses <input id="aeNewMax" type="number" min="1" value="1" style="width:64px"></label><label>Comes back on <select id="aeNewReset"><option value="long">Long Rest</option><option value="short">Short Rest</option><option value="dawn">Dawn</option></select></label></div>
+        ${modeRegainHtml("aeOn", m.onRegain, m.onHeal)}
         <p class="small muted">For example a Bardic Inspiration you give: it takes one use as it comes on. For a die someone gives you, add a number above: <b>Every d20 Test</b> with <b>1d8</b>.</p></section>
       <section class="me-sec"><h4>Items while it\u2019s on</h4>
         <div id="aeGear" class="me-shows">${[["unequip", "Takes off"], ["equip", "Puts on"]].flatMap(([w, l]) => (m[w] || []).map((id) => {
@@ -22241,8 +22547,12 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       <section class="me-sec"><h4>When it goes off</h4>
         <div class="row wrap small"><label>Exhaustion <select id="aeAfExh">${[0, 1, 2, 3].map((n2) => `<option value="${n2}" ${(+m.after?.exh || 0) === n2 ? "selected" : ""}>${n2 ? `+${n2} level${n2 > 1 ? "s" : ""}` : "None"}</option>`).join("")}</select></label>
         <label>A condition <select id="aeAfCond"><option value="">None</option>${CONDITIONS2.map((x) => `<option ${m.after?.cond === x ? "selected" : ""}>${x}</option>`).join("")}</select></label></div>
+        ${modeRegainHtml("aeAf", m.after?.regain, m.after?.heal)}
         <label class="small">A reminder <input id="aeAfNote" value="${esc(m.after?.note || "")}" placeholder="e.g. Can't use it again until a Short Rest"></label>
         <p class="small muted">Done when you switch it off, when the Turn button ends it, or when you end the battle. Not on a rest.</p></section>
+      <section class="me-sec"><h4>Reminders while it\u2019s on</h4>
+        ${[["turn", "At the start of my turn"], ["turnEnd", "At the end of my turn"], ["hurt", "When I take damage"]].map(([w, l]) => `<label class="small">${l} <input id="aeRm-${w}" value="${esc(m.remind?.[w] || "")}" placeholder="${w === "turnEnd" ? "e.g. Rage ends unless you attacked or forced a save" : w === "hurt" ? "e.g. Concentration save" : "e.g. Extend it with a Bonus Action"}"></label>`).join("")}
+        <p class="small muted">Shown at that moment, only while the mode is on, with your other reminders.</p></section>
       <section class="me-sec"><h4>Resistance</h4>
         <div class="me-res">${DAMAGE_TYPES2.map((d) => `<label class="chip-ck"><input type="checkbox" data-res="${d}" ${resist.has(d) ? "checked" : ""}> ${d}</label>`).join("")}</div></section>
       <section class="me-sec"><h4>How long</h4>
@@ -22321,13 +22631,35 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         c = rr.character;
         spendKey = rr.events[0].key;
       }
-      c = setMode(c, r.key, { label: val("aeLabel").trim() || r.name, effects, adv, ...res.length ? { resist: res } : {}, ...shows.length ? { shows } : {}, ...document.getElementById("aeInsp")?.checked ? { onInsp: true } : {}, ...spendKey ? { spend: spendKey } : {}, notes: val("aeNotes").trim(), ...val("aeDur") ? { duration: val("aeDur") } : {}, ...(() => {
-        const g2 = (w) => [...document.querySelectorAll(`#aeGear [data-gear="${w}"]`)].map((x) => x.dataset.gid);
-        return { ...g2("unequip").length ? { unequip: g2("unequip") } : {}, ...g2("equip").length ? { equip: g2("equip") } : {} };
-      })(), ...(() => {
-        const af = { ...+val("aeAfExh") ? { exh: +val("aeAfExh") } : {}, ...val("aeAfCond") ? { cond: val("aeAfCond") } : {}, ...val("aeAfNote").trim() ? { note: val("aeAfNote").trim() } : {} };
-        return Object.keys(af).length ? { after: af } : {};
-      })() }).character;
+      c = setMode(c, r.key, {
+        label: val("aeLabel").trim() || r.name,
+        effects,
+        adv,
+        ...res.length ? { resist: res } : {},
+        ...shows.length ? { shows } : {},
+        ...document.getElementById("aeInsp")?.checked ? { onInsp: true } : {},
+        ...spendKey ? { spend: spendKey } : {},
+        notes: val("aeNotes").trim(),
+        ...val("aeDur") ? { duration: val("aeDur") } : {},
+        ...(() => {
+          const g2 = (w) => [...document.querySelectorAll(`#aeGear [data-gear="${w}"]`)].map((x) => x.dataset.gid);
+          return { ...g2("unequip").length ? { unequip: g2("unequip") } : {}, ...g2("equip").length ? { equip: g2("equip") } : {} };
+        })(),
+        ...(() => {
+          const af = { ...+val("aeAfExh") ? { exh: +val("aeAfExh") } : {}, ...val("aeAfCond") ? { cond: val("aeAfCond") } : {}, ...val("aeAfNote").trim() ? { note: val("aeAfNote").trim() } : {} };
+          const rg = modeRegainRead("aeAf");
+          Object.assign(af, rg.regain ? { regain: rg.regain } : {}, rg.heal ? { heal: rg.heal } : {});
+          return Object.keys(af).length ? { after: af } : {};
+        })(),
+        ...(() => {
+          const rg = modeRegainRead("aeOn");
+          return { ...rg.regain ? { onRegain: rg.regain } : {}, ...rg.heal ? { onHeal: rg.heal } : {} };
+        })(),
+        ...(() => {
+          const rm = Object.fromEntries(["turn", "turnEnd", "hurt"].map((w) => [w, val(`aeRm-${w}`).trim()]).filter(([, t]) => t));
+          return Object.keys(rm).length ? { remind: rm } : {};
+        })()
+      }).character;
     } else if (r.mode) c = setMode(c, r.key, null).character;
     await apply({ character: c, events: [] });
     if (state.dm && document.getElementById("aeShare")) {
@@ -22510,9 +22842,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       return why(k) ? `<span class="ad-auto" title="${esc(why(k))}">${h}</span>` : h;
     };
     const bcls = (k) => marks[k] === "adv" ? " adv" : marks[k] === "dis" || marks[k] === "fail" ? " dis" : "";
-    const abil = `<div class="card" id="abilCard"><h3><span class="grow">Abilities</span>${locked ? '<span class="lock-note" title="Stats are locked">\u{1F512}</span>' : ""}</h3><div class="abil">${ABILITIES.map((k) => `<div class="ab-box"><span class="k">${k}</span><span class="m num">${sign(D.mods[k])}</span><span class="s num">${D.scores[k]}</span></div>`).join("")}</div></div>`;
+    const abil = `<div class="card" id="abilCard"><h3><span class="grow">Abilities</span>${locked ? '<span class="lock-note" title="Stats are locked">\u{1F512}</span>' : ""}</h3><div class="abil">${ABILITIES.map((k) => `<div class="ab-box"><span class="k">${k}</span><span class="m num">${sign2(D.mods[k])}</span><span class="s num">${D.scores[k]}</span></div>`).join("")}</div></div>`;
     const NH = noteHits(dmgDefs());
-    const saves = `<div class="card" id="savesCard"><h3>Saving throws${noteDot(NH.saveAny)}</h3><div class="list">${ABILITIES.map((k) => `<div class="li${mhl("save:" + k)[0]}" ${mhl("save:" + k)[1] ? `title="${esc(mhl("save:" + k)[1])}"` : ""}><span class="dot ${D.saves[k].prof ? "p1" : ""}"></span><span class="lk"><b class="ab">${k}</b> ${ABILITY_NAMES[k]}${noteDot(NH.save(k))}</span>${ad("save:" + k)}<span class="b num${bcls("save:" + k)}" ${why("save:" + k) ? `title="${esc(why("save:" + k))}"` : ""}>${marks["save:" + k] === "fail" ? "Fail" : sign(D.saves[k].bonus)}</span></div>`).join("")}</div></div>`;
+    const saves = `<div class="card" id="savesCard"><h3>Saving throws${noteDot(NH.saveAny)}</h3><div class="list">${ABILITIES.map((k) => `<div class="li${mhl("save:" + k)[0]}" ${mhl("save:" + k)[1] ? `title="${esc(mhl("save:" + k)[1])}"` : ""}><span class="dot ${D.saves[k].prof ? "p1" : ""}"></span><span class="lk"><b class="ab">${k}</b> ${ABILITY_NAMES[k]}${noteDot(NH.save(k))}</span>${ad("save:" + k)}<span class="b num${bcls("save:" + k)}" ${why("save:" + k) ? `title="${esc(why("save:" + k))}"` : ""}>${marks["save:" + k] === "fail" ? "Fail" : sign2(D.saves[k].bonus)}</span></div>`).join("")}</div></div>`;
     const DF = defences(c, LB(), D);
     const svIcon = (x) => x === "adv" ? '<span class="sv-ic a" title="Advantage">A</span>' : x === "dis" ? '<span class="sv-ic d" title="Disadvantage">D</span>' : '<span class="sv-ic b" title="Bonus">+</span>';
     const RN = fxRollNotes(c, { mods: D.mods, pb: D.pb });
@@ -22524,9 +22856,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const what = s.prof === 2 ? "expertise" : s.prof ? "proficient" : "not proficient";
       return locked ? `<span class="dot ${cls}" title="${esc(n2)}: ${what}"></span>` : `<button class="dot ${cls}" data-act="skProf" data-skill="${esc(n2)}" aria-label="${esc(n2)}: ${what}. Change"></button>`;
     };
-    const skills = `<div class="card" id="skillsCard"><h3>Skills${noteDot(NH.skillAny)}<button class="hint-i" data-act="skInfo" aria-expanded="${!!state.skInfo}" aria-label="What the circles mean">i</button></h3>${state.skInfo ? `<p class="small muted">\u25CB none \xB7 \u25CF prof \xB7 \u2299 exp. A / D: has Advantage / Disadvantage. ${locked ? "Locked: unlock at the top of the \u22EF menu to change these." : "Tap a circle or A / D to change it."}</p>` : ""}<div class="list">${Object.entries(D.skills).map(([n2, s]) => `<div class="li${mhl("skill:" + n2)[0]}" title="${esc([skillWhy(c, n2, s).text, mhl("skill:" + n2)[1]].filter(Boolean).join(". "))}">${dot(n2, s)}<span class="lk" data-act="skWhy" data-skill="${esc(n2)}"><b class="ab">${s.ab}</b> ${esc(n2)}${noteDot(NH.skill(n2, s.ab))}${s.extra?.length ? ` <span class="sk-ex" title="Included in the total">${esc(s.extra.join(", "))}</span>` : ""}</span>${ad("skill:" + n2)}<span class="b num${bcls("skill:" + n2)}">${sign(s.bonus)}</span></div>`).join("")}</div></div>`;
+    const skills = `<div class="card" id="skillsCard"><h3>Skills${noteDot(NH.skillAny)}<button class="hint-i" data-act="skInfo" aria-expanded="${!!state.skInfo}" aria-label="What the circles mean">i</button></h3>${state.skInfo ? `<p class="small muted">\u25CB none \xB7 \u25CF prof \xB7 \u2299 exp. A / D: has Advantage / Disadvantage. ${locked ? "Locked: unlock at the top of the \u22EF menu to change these." : "Tap a circle or A / D to change it."}</p>` : ""}<div class="list">${Object.entries(D.skills).map(([n2, s]) => `<div class="li${mhl("skill:" + n2)[0]}" title="${esc([skillWhy(c, n2, s).text, mhl("skill:" + n2)[1]].filter(Boolean).join(". "))}">${dot(n2, s)}<span class="lk" data-act="skWhy" data-skill="${esc(n2)}"><b class="ab">${s.ab}</b> ${esc(n2)}${noteDot(NH.skill(n2, s.ab))}${s.extra?.length ? ` <span class="sk-ex" title="Included in the total">${esc(s.extra.join(", "))}</span>` : ""}</span>${ad("skill:" + n2)}<span class="b num${bcls("skill:" + n2)}">${sign2(s.bonus)}</span></div>`).join("")}</div></div>`;
     const pv = D.passives, pr = D.proficiencies || c.proficiencies || {};
-    const casting = D.casting.map((x) => `<dt>${esc(x.type === "other" ? `${x.cls} spells` : x.cls)}</dt><dd>spell DC ${x.dc} \xB7 attack ${sign(x.attack)} \xB7 ${x.ability || "?"}</dd>`).join("");
+    const casting = D.casting.map((x) => `<dt>${esc(x.type === "other" ? `${x.cls} spells` : x.cls)}</dt><dd>spell DC ${x.dc} \xB7 attack ${sign2(x.attack)} \xB7 ${x.ability || "?"}</dd>`).join("");
     const masteries = D.masteries || (c.custom?.features || []).filter((f) => /weapon mastery/i.test(f.group || "")).map((f) => f.name);
     const other = `<div class="card"><h3><span class="grow">Senses and proficiencies</span>${locked ? "" : '<button data-act="profEdit">\u270E Edit</button>'}</h3>
     <dl class="kv">
@@ -22575,14 +22907,14 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const gs = dcGroups();
     if (gs.length > 1) {
       return `<div class="cast-multi"><span class="l">Casting</span><span class="l">Save DC</span><span class="l">Atk</span><span class="l">Mod</span><button class="icon cast-pin" data-act="castPin" aria-pressed="${!!pin}" title="${pin ? "Unpin: let this scroll away" : "Pin to the top while you scroll"}" aria-label="${pin ? "Unpin" : "Pin"}">${ico("fa:thumbtack")}</button>
-      ${gs.map((g, gi) => `<span class="cm-who${gi ? ` dcg-${Math.min(gi, 3)}` : ""}"><b>${esc(g.abil)}</b> <span class="muted">${esc(g.cls.join(", "))}</span></span><span class="box acc num${gi ? ` dcg-${Math.min(gi, 3)}` : ""}">${g.dc}</span><button class="box teal num${gi ? ` dcg-${Math.min(gi, 3)}` : ""}" data-act="spellAtk" data-v="${g.attack}" data-cls="${esc(g.first.cls)}" title="Roll a ${esc(g.abil)} spell attack">${sign(g.attack)}</button><span class="box num">${sign(D.mods[g.first.ability] ?? 0)}</span><span></span>`).join("")}</div>`;
+      ${gs.map((g, gi) => `<span class="cm-who${gi ? ` dcg-${Math.min(gi, 3)}` : ""}"><b>${esc(g.abil)}</b> <span class="muted">${esc(g.cls.join(", "))}</span></span><span class="box acc num${gi ? ` dcg-${Math.min(gi, 3)}` : ""}">${g.dc}</span><button class="box teal num${gi ? ` dcg-${Math.min(gi, 3)}` : ""}" data-act="spellAtk" data-v="${g.attack}" data-cls="${esc(g.first.cls)}" title="Roll a ${esc(g.abil)} spell attack">${sign2(g.attack)}</button><span class="box num">${sign2(D.mods[g.first.ability] ?? 0)}</span><span></span>`).join("")}</div>`;
     }
     const x = all.find((k) => k.cls === state.castCls) || all[0];
     const sel = all.length > 1 ? `<select data-act="castCls" aria-label="Spellcasting class">${all.map((k) => `<option value="${esc(k.cls)}" ${k === x ? "selected" : ""}>${esc(k.ability || "?")} \xB7 ${esc(k.cls)}</option>`).join("")}</select>` : `<span class="v small">${esc(x.ability || "?")}</span>`;
     return `<div class="cast-head slim"><span class="ch-ab">${sel}</span>
     <span class="ch" title="Spell save DC: 8 + ${esc(x.ability || "ability")} modifier + Proficiency Bonus"><span class="l">Save DC</span><span class="box acc num">${x.dc}</span></span>
-    <button class="ch" data-act="spellAtk" data-v="${x.attack}" data-cls="${esc(x.cls)}" title="Roll a spell attack: ${esc(x.ability || "ability")} modifier + Proficiency Bonus"><span class="l">Attack</span><span class="box teal num">${sign(x.attack)}</span></button>
-    <span class="ch" title="${esc(x.ability || "Spellcasting ability")} modifier"><span class="l">Mod</span><span class="box num">${sign(D.mods[x.ability] ?? 0)}</span></span>
+    <button class="ch" data-act="spellAtk" data-v="${x.attack}" data-cls="${esc(x.cls)}" title="Roll a spell attack: ${esc(x.ability || "ability")} modifier + Proficiency Bonus"><span class="l">Attack</span><span class="box teal num">${sign2(x.attack)}</span></button>
+    <span class="ch" title="${esc(x.ability || "Spellcasting ability")} modifier"><span class="l">Mod</span><span class="box num">${sign2(D.mods[x.ability] ?? 0)}</span></span>
     <button class="icon cast-pin" data-act="castPin" aria-pressed="${!!pin}" title="${pin ? "Unpin: let this scroll away" : "Pin to the top while you scroll"}" aria-label="${pin ? "Unpin" : "Pin"}">${ico("fa:thumbtack")}</button></div>`;
   }
   var ORD3 = ["At Will", "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th"];
@@ -22656,7 +22988,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const badge = s.level === 0 ? ORD3[0] : s.free && !freeGone ? "Free" : freeGone ? ORD3[s.fixedLevel || s.level] : atWill ? "At Will" : ritOnly ? "Ritual" : s.single ? "1\xD7" : ORD3[s.fixedLevel || s.level];
       const out = !!(use && use.used && !slots) || !!spCharge(s)?.low;
       const hit = spellHit(e, cast, formulaVars());
-      const hitHtml = !hit ? '<span class="muted nil">\u2014</span>' : hit.attack != null ? `<button class="box teal num${dcCls(null, hit.attack)}" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || "")}">${sign(hit.attack)}</button>` : hit.save ? `<span class="box sv${dcCls(hit.dc)}" title="${esc(hit.save)} save${hit.dc != null ? `, DC ${hit.dc}` : ""}"><small>${esc(hit.save)}</small>${hit.dc != null ? ` <span class="num hdc-dc">${hit.dc}</span>` : ""}</span>` : '<span class="muted nil">\u2014</span>';
+      const hitHtml = !hit ? '<span class="muted nil">\u2014</span>' : hit.attack != null ? `<button class="box teal num${dcCls(null, hit.attack)}" data-act="spellAtk" data-v="${hit.attack}" data-cls="${esc(cast?.cls || "")}">${sign2(hit.attack)}</button>` : hit.save ? `<span class="box sv${dcCls(hit.dc)}" title="${esc(hit.save)} save${hit.dc != null ? `, DC ${hit.dc}` : ""}"><small>${esc(hit.save)}</small>${hit.dc != null ? ` <span class="num hdc-dc">${hit.dc}</span>` : ""}</span>` : '<span class="muted nil">\u2014</span>';
       const eco = economyOf("", f["Casting Time"]);
       const lead2 = (s.concentration ? concTag() : "") + (s.ritual ? ritTag() : "");
       const tags = [
@@ -22690,7 +23022,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const head = `<div class="spr-head nr-head k-s" aria-hidden="true"><span class="h-l"></span><span class="h-n">Name</span><span class="h-t eco">Time</span><span class="h-r rng">Range</span><span class="h-h hdc">Hit/DC</span><span class="h-e eff">Effect</span></div>`;
     const availRow = (a) => {
       const e = a.e, f = e.fields || {}, cast = castFor(a.cls), hit = spellHit(e, cast, formulaVars()), eco = economyOf("", f["Casting Time"]);
-      const hitHtml = !hit ? '<span class="muted nil">\u2014</span>' : hit.attack != null ? `<span class="box teal num${dcCls(null, hit.attack)}">${sign(hit.attack)}</span>` : hit.save ? `<span class="box${dcCls(hit.dc)}">${esc(hit.save)}${dcMulti() && hit.dc != null ? `<small class="num hdc-dc">${hit.dc}</small>` : ""}</span>` : '<span class="muted nil">\u2014</span>';
+      const hitHtml = !hit ? '<span class="muted nil">\u2014</span>' : hit.attack != null ? `<span class="box teal num${dcCls(null, hit.attack)}">${sign2(hit.attack)}</span>` : hit.save ? `<span class="box${dcCls(hit.dc)}">${esc(hit.save)}${dcMulti() && hit.dc != null ? `<small class="num hdc-dc">${hit.dc}</small>` : ""}</span>` : '<span class="muted nil">\u2014</span>';
       const range = rangeShort(f.Range), area = spellArea(e.text, f);
       return `<details class="spr avail" data-lib="${esc(e.id)}" data-name="${esc(fold(e.name))}"><summary>
       <span class="nr-cast"><button class="lv add${a.all.every((o) => o.full && !(a.lv && bookClass(o.cls))) ? " swap" : ""}" data-act="spLearn" data-cls="${esc(a.all.map((o) => o.cls).join("|"))}" data-id="${esc(e.id)}" title="${a.lv && bookClass(a.cls) ? "Add this spell to your spellbook" : a.full ? `Your ${esc(a.cls)} ${a.lv ? "prepared spells are" : "cantrips are"} full: swap this in for one of yours` : a.lv ? "Add and prepare this spell" : "Learn this cantrip"}">${a.all.every((o) => o.full && !(a.lv && bookClass(o.cls))) ? "\u21C4" : "+"}</button><span class="eco">${f["Casting Time"] ? `<span class="box sm nr-time" title="${esc(f["Casting Time"])}">${esc(timeBox(f["Casting Time"]))}</span>` : ""}</span></span>
@@ -22819,8 +23151,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   function maybeHtml(x) {
     const pick = x.pick ? `<button class="maybe pick" data-act="dmgPick" data-src="${esc(x.pick.source)}" data-types="${esc(x.pick.types.join("|"))}" title="${esc(x.pick.source)}: you choose the damage type each time (${esc(x.pick.types.join(", "))})" aria-label="Damage types you can pick">\u25C7 pick</button>` : "";
     return pick + (x.maybe || []).map((m) => {
-      const why = m.pick?.owner ? `${m.source}: ${sign(m.value)} if this is the cantrip you chose for it. Tap to choose this one.` : `${m.source}: ${sign(m.value)} if ${m.type} is the damage type you chose. Tap to choose it.`;
-      return `<button class="maybe" data-act="bonusPick" data-f="${esc(m.pick?.feature || "")}" data-owner="${esc(m.pick?.owner || "")}" data-spell="${esc(m.pick?.spell || "")}" title="${esc(why)}">${sign(m.value)} ${esc(m.source)}?</button>`;
+      const why = m.pick?.owner ? `${m.source}: ${sign2(m.value)} if this is the cantrip you chose for it. Tap to choose this one.` : `${m.source}: ${sign2(m.value)} if ${m.type} is the damage type you chose. Tap to choose it.`;
+      return `<button class="maybe" data-act="bonusPick" data-f="${esc(m.pick?.feature || "")}" data-owner="${esc(m.pick?.owner || "")}" data-spell="${esc(m.pick?.spell || "")}" title="${esc(why)}">${sign2(m.value)} ${esc(m.source)}?</button>`;
     }).join("");
   }
   var _spMemo = null;
@@ -22920,7 +23252,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const bkCls = bookClass(cls);
     const OWN2 = [["", "Everything"], ["prep", "Prepared"], ["book", bkCls ? "In spellbook, not prepared" : "Known, not prepared"], ["new", bkCls ? "Not in spellbook" : "Not on your sheet"]];
     const ownHtml = () => `<div class="sf-row" id="cbOwn">${OWN2.map(([k, t]) => `<button type="button" class="sf-chip${(sel.own || "") === k ? " on" : ""}" data-own="${k}">${t}</button>`).join("")}</div>`;
-    const ownOf = (e) => {
+    const ownOf2 = (e) => {
       const mine = (CL().spells || []).filter((x) => fold(x.name) === fold(e.name));
       if (!mine.length) return "new";
       return mine.some((x) => x.prepared || x.always || spellLevel(e) === 0) ? "prep" : "book";
@@ -22930,7 +23262,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const have = new Set((CL().spells || []).map((s) => fold(s.name)));
       const l = prepLimits(D)[cls] || {}, n2 = prepCounts(characterSpells(CL(), lib), cls);
       const full = (lv) => lv === 0 ? l.cantrips != null && n2.cantrips >= l.cantrips : l.prepared != null && n2.prepared >= l.prepared;
-      const shown = filterSpells(all.filter((e) => onBooks(e) && (!q || fold(e.name).includes(fold(q))) && (sel.lv == null || spellLevel(e) === sel.lv) && (!sel.own || ownOf(e) === sel.own)), sel.f);
+      const shown = filterSpells(all.filter((e) => onBooks(e) && (!q || fold(e.name).includes(fold(q))) && (sel.lv == null || spellLevel(e) === sel.lv) && (!sel.own || ownOf2(e) === sel.own)), sel.f);
       const byL = /* @__PURE__ */ new Map();
       for (const e of shown) {
         const lv = spellLevel(e);
@@ -23161,18 +23493,18 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     return null;
   }
   function skillWhy(c, n2, s) {
-    const sign2 = (v) => (v >= 0 ? "+" : "") + v;
+    const sign22 = (v) => (v >= 0 ? "+" : "") + v;
     const pb = D.pb, mod = D.mods[s.ab];
     const profPart = s.prof ? pb * s.prof : s.half ? Math.floor(pb / 2) : 0;
-    const parts2 = [`${s.ab} ${sign2(mod)}`];
+    const parts2 = [`${s.ab} ${sign22(mod)}`];
     const from = proficiencySources(c).skills[n2] || [];
     const where = (exp) => {
       const l = from.filter((x) => !!x.exp === exp).map((x) => x.label);
       return l.length ? l.join(", ") : "source not recorded";
     };
-    if (s.prof === 2) parts2.push(`Expertise ${sign2(profPart)} (proficiency: ${where(false)}; Expertise: ${where(true)})`);
-    else if (s.prof) parts2.push(`Proficiency ${sign2(profPart)} (${where(false)})`);
-    else if (s.half) parts2.push(`Jack of All Trades ${sign2(profPart)}`);
+    if (s.prof === 2) parts2.push(`Expertise ${sign22(profPart)} (proficiency: ${where(false)}; Expertise: ${where(true)})`);
+    else if (s.prof) parts2.push(`Proficiency ${sign22(profPart)} (${where(false)})`);
+    else if (s.half) parts2.push(`Jack of All Trades ${sign22(profPart)}`);
     let extra = 0;
     for (const e of s.extra || []) {
       parts2.push(e);
@@ -23180,8 +23512,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       if (m) extra += +m[1];
     }
     const rest = s.bonus - mod - profPart - extra;
-    if (rest) parts2.push(`Items, adjustments and modes ${sign2(rest)}`);
-    return { total: `${n2} ${sign2(s.bonus)}`, parts: parts2, text: `${n2} ${sign2(s.bonus)} = ${parts2.join(" \xB7 ")}` };
+    if (rest) parts2.push(`Items, adjustments and modes ${sign22(rest)}`);
+    return { total: `${n2} ${sign22(s.bonus)}`, parts: parts2, text: `${n2} ${sign22(s.bonus)} = ${parts2.join(" \xB7 ")}` };
   }
   function coreTraitsRow(ce) {
     const c = state.char, ct = coreTraits(c, LB()), f = ce.fields || {};
@@ -24210,11 +24542,13 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         return apply(updateItem(CL(), LB(), it.id, { qty: it.qty + +el.dataset.d }));
       }
       case "itDrink": {
-        const it = CL().inventory.find((x) => x.id === el.dataset.id), expr = potionHealing(LB(), it), r = rollExpr(expr);
+        const it = CL().inventory.find((x) => x.id === el.dataset.id), expr = potionHealing(LB(), it);
+        const n2 = /\dd\d/.test(expr || "") ? await askRolled(`${it.name}: Hit Points back`, `Roll ${expr} for the Hit Points it gives back.`, expr) : rollExpr(expr || "0")?.total ?? null;
+        if (n2 == null) return;
         let next = updateItem(CL(), LB(), it.id, { qty: it.qty - 1 }).character;
-        const healed = heal(next, LB(), r.total);
+        const healed = heal(next, LB(), n2);
         await apply({ character: healed.character, events: healed.events });
-        toast(`${esc(it.name)}: healed <b>${r.total}</b> <span class="muted">(${esc(expr)})</span>`, "roll", 4500, true);
+        toast(`${esc(it.name)}: healed <b>${n2}</b> <span class="muted">(${esc(expr)})</span>`, "roll", 4500, true);
         return;
       }
       case "gold":
@@ -24228,10 +24562,12 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       case "endBattle": {
         const wasOn = CL().play?.activeModes || [], r = endBattle(CL()), afB = modesAfter(r.character, wasOn);
         r.character = afB.character;
-        setTimeout(() => showAfter(afB.lines), 400);
         r.character.play = { ...r.character.play || {}, turn: {}, battle: null, condSaves: {} };
         r.character.stamps = { ...r.character.stamps || {}, turn: (/* @__PURE__ */ new Date()).toISOString(), battle: (/* @__PURE__ */ new Date()).toISOString(), condSaves: (/* @__PURE__ */ new Date()).toISOString() };
-        return apply({ ...r, character: endBattleReminders(r.character) }, { snapshot: "Before end of battle" }).then(() => toast("Battle over: temporary adjustments cleared"));
+        return apply({ ...r, character: endBattleReminders(r.character) }, { snapshot: "Before end of battle" }).then(() => {
+          toast("Battle over: temporary adjustments cleared");
+          return showAfter(afB);
+        });
       }
       case "undo":
         return undoLast();
@@ -24333,7 +24669,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
           `<p class="tk-big num">${tr.left} <small class="muted">of ${tr.max} left</small></p>${back ? `<p class="small muted">${back}</p>` : ""}${tr.left < tr.max ? '<p class="small muted">Tapped Use by mistake? Undo a use puts it back.</p>' : ""}`,
           [{ label: "Close", value: null }, ...tr.left < tr.max ? [{ label: "Undo a use", value: -1 }] : [], ...tr.left > 0 ? [{ label: "Use one", value: 1, kind: "primary" }] : []]
         );
-        if (v) return apply(useTracker(CL(), LB(), tr.key, v));
+        if (v) return v > 0 ? useTrackerNow(tr.key, v) : apply(useTracker(CL(), LB(), tr.key, v));
         return;
       }
       case "dockTurn":
@@ -24417,7 +24753,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       case "tpip": {
         const t = D.trackers.find((x) => x.key === el.dataset.key);
         const gone = el.getAttribute("aria-pressed") === "true";
-        return apply(useTracker(CL(), LB(), t.key, gone ? -1 : 1));
+        return gone ? apply(useTracker(CL(), LB(), t.key, -1)) : useTrackerNow(t.key, 1);
       }
       case "tUse": {
         if (+el.dataset.d > 0) {
@@ -24434,8 +24770,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
           }
           return;
         }
-        await apply(useTracker(CL(), LB(), el.dataset.key, +el.dataset.d));
-        if (tk && +el.dataset.d > 0) for (const src of fxSourcesOfTracker(tk)) await fxRun(src, "use");
+        await useTrackerNow(el.dataset.key, +el.dataset.d);
         return eco ? markEco(eco) : void 0;
       }
       case "fxRun":
@@ -24493,6 +24828,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         return trackerEditDialog(el.dataset.key);
       case "tAdd":
         return trackerEditDialog(null);
+      case "tAddFor":
+        return trackerEditDialog(null, { label: el.dataset.name, link: el.dataset.name });
       case "tkCatAdd": {
         let n2 = "";
         const v = await ask("New category", '<label>Name <input id="tcName" placeholder="e.g. Items, Chaos, Class"></label>', [{ label: "Cancel", value: null }, { label: "Add", value: "add", kind: "primary" }], { onOpen: (b) => {
@@ -25070,9 +25407,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
           } else {
             const r = rollExpr(parts2.join("+") + (st.mod ? (st.mod > 0 ? "+" : "") + st.mod : ""));
             total = r.total;
-            detail = r.parts.map((p) => p.rolls ? `${p.dice}: ${p.rolls.join(" + ")}` : sign(p.flat));
+            detail = r.parts.map((p) => p.rolls ? `${p.dice}: ${p.rolls.join(" + ")}` : sign2(p.flat));
           }
-          const label = parts2.join(" + ") + (st.mod ? " " + sign(st.mod) : "");
+          const label = parts2.join(" + ") + (st.mod ? " " + sign2(st.mod) : "");
           state.diceLast = `<div class="big num">${total}</div><div class="small muted">${esc(label)} \xB7 ${esc(detail.join(" \xB7 "))}</div>`;
           logRoll(`Dice ${label}: ${total} (${detail.join(" \xB7 ")})`);
           state.rolls = state.rolls.slice(0, 30);
@@ -25424,7 +25761,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     await Store.snapshot(CL(), "Before Short Rest");
     const body = () => {
       const hd = hitDiceLeft(CL(), derive(CL(), LB())), dd = derive(CL(), LB());
-      return `<p>HP <b>${currentHp(CL(), dd)}</b> / ${dd.hpMax}. Spend Hit Dice to heal (roll + CON ${sign(dd.mods.CON)} each).</p>
+      return `<p>HP <b>${currentHp(CL(), dd)}</b> / ${dd.hpMax}. Spend Hit Dice to heal (roll + CON ${sign2(dd.mods.CON)} each).</p>
       <div class="choice">${Object.entries(hd).map(([die, h]) => `<button type="button" data-hd="${die}" ${h.left ? "" : "disabled"}><span>Roll a d${die}</span><span class="muted">${h.left} of ${h.total} left</span></button>`).join("")}</div>
       ${CL().play?.concentration ? `<label class="row"><input type="checkbox" id="srConc"> Stop concentrating on ${esc(CL().play.concentration.spell)}</label>` : ""}${srPreview()}${restRemHtml("short")}${restNotesField("short")}`;
     };
@@ -26996,11 +27333,11 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const extra = c.levels.length ? n2 : n2 - 1;
     let hpMode = "avg", rolled = null;
     if (extra > 0) {
-      const body = () => extra === 1 ? `<p>Hit points for this level: your d${die} plus Constitution (${sign(con)}).</p>
-      <div class="choice"><label class="row"><input type="radio" name="hpm" value="avg" ${rolled === null ? "checked" : ""}> Average: ${avg} ${sign(con)} = <b>${Math.max(1, avg + con)}</b></label>
-      <label class="row"><input type="radio" name="hpm" value="roll" ${rolled !== null ? "checked" : ""}> Roll: ${rolled === null ? `<button type="button" data-roll>Roll d${die}</button>` : `rolled <b>${rolled}</b> ${sign(con)} = <b>${Math.max(1, rolled + con)}</b>`}</label></div>
+      const body = () => extra === 1 ? `<p>Hit points for this level: your d${die} plus Constitution (${sign2(con)}).</p>
+      <div class="choice"><label class="row"><input type="radio" name="hpm" value="avg" ${rolled === null ? "checked" : ""}> Average: ${avg} ${sign2(con)} = <b>${Math.max(1, avg + con)}</b></label>
+      <label class="row"><input type="radio" name="hpm" value="roll" ${rolled !== null ? "checked" : ""}> Roll: ${rolled === null ? `<button type="button" data-roll>Roll d${die}</button>` : `rolled <b>${rolled}</b> ${sign2(con)} = <b>${Math.max(1, rolled + con)}</b>`}</label></div>
       <p class="small muted">Feats and traits that add HP per level (Tough, Dwarven Toughness) are added for you.</p>` : `<p>${c.levels.length ? `${n2} levels of ${esc(cls)}` : `Levels 2 to ${n2} of ${esc(cls)} (level 1 is the full d${die})`}: Hit Points for each.</p>
-      <div class="choice"><label class="row"><input type="radio" name="hpm" value="avg" checked> Average each level: ${avg} ${sign(con)} = <b>${Math.max(1, avg + con)}</b></label>
+      <div class="choice"><label class="row"><input type="radio" name="hpm" value="avg" checked> Average each level: ${avg} ${sign2(con)} = <b>${Math.max(1, avg + con)}</b></label>
       <label class="row"><input type="radio" name="hpm" value="roll"> Roll a d${die} for each level (rolled for you, shown afterwards)</label></div>`;
       const v2 = await ask(`${cls}: Hit Points`, body(), [{ label: "Cancel", value: null }, { label: n2 > 1 ? `Take ${n2} levels` : "Take the level", value: "go", kind: "primary" }], {
         onBody: (ev) => {
@@ -27038,20 +27375,20 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const choices = pending.length ? `<h4>To choose</h4><ul class="changes">${pendingFlags(pending).map((t) => `<li>${esc(t)}</li>`).join("")}</ul><p class="small muted">Flagged under <b>Choices to make</b> on your sheet until you've made them, in any order.</p>` : "";
     const v = await ask(
       `Now level ${D.totalLevel}: ${esc(cls)} ${D.classes.find((k) => k.cls === cls)?.level ?? ""}`,
-      (rolls.length ? `<p class="small">HP rolls: ${rolls.map((x) => `<b>${x}</b>`).join(", ")} (each ${sign(con)})</p>` : "") + summaryHtml(sum2, { trackers }) + feats + choices,
+      (rolls.length ? `<p class="small">HP rolls: ${rolls.map((x) => `<b>${x}</b>`).join(", ")} (each ${sign2(con)})</p>` : "") + summaryHtml(sum2, { trackers }) + feats + choices,
       pending.length && !opts.inFlow ? [{ label: "Choose now", value: "go" }, { label: "OK", value: null, kind: "primary" }] : [{ label: opts.inFlow ? "Next \u25B6" : "OK", value: null, kind: "primary" }]
     );
     if (v === "go") await resolveAll();
   }
   function summaryHtml(sum2, extra = {}) {
     const out = [];
-    if (sum2.pb) out.push(`<li class="hl">Proficiency Bonus ${sign(sum2.pb.from)} \u2192 <b>${sign(sum2.pb.to)}</b> (saves, skills, attacks and spell DCs go up)</li>`);
+    if (sum2.pb) out.push(`<li class="hl">Proficiency Bonus ${sign2(sum2.pb.from)} \u2192 <b>${sign2(sum2.pb.to)}</b> (saves, skills, attacks and spell DCs go up)</li>`);
     if (sum2.hpMax && sum2.hpMax.from !== sum2.hpMax.to) out.push(`<li>HP maximum ${sum2.hpMax.from} \u2192 <b>${sum2.hpMax.to}</b></li>`);
     const newLv = (sum2.slots || []).filter((x) => !+x.from && +x.to > 0);
     const banner = newLv.length ? `<div class="lv-new">\u2728 New: <b>${newLv.map((x) => `${ordinal(x.level)}-level`).join(" and ")} spells</b> unlocked${newLv.length === 1 ? ` (${newLv[0].to} slot${newLv[0].to > 1 ? "s" : ""})` : ""}. You can prepare and cast them now.</div>` : "";
     for (const x of sum2.slots || []) if (!newLv.includes(x)) out.push(`<li class="hl">Level ${x.level} spell slots: ${x.from} \u2192 <b>${x.to}</b></li>`);
     if (sum2.pact) out.push(`<li class="hl">Pact Magic: ${sum2.pact.from ? `${sum2.pact.from.count} \xD7 level ${sum2.pact.from.level}` : "none"} \u2192 <b>${sum2.pact.to ? `${sum2.pact.to.count} \xD7 level ${sum2.pact.to.level}` : "none"}</b></li>`);
-    for (const x of sum2.casting || []) out.push(`<li class="hl">Spellcasting (${esc(x.cls)}): spell save DC ${x.dc}, attack ${sign(x.attack)}</li>`);
+    for (const x of sum2.casting || []) out.push(`<li class="hl">Spellcasting (${esc(x.cls)}): spell save DC ${x.dc}, attack ${sign2(x.attack)}</li>`);
     const oneClass = new Set((sum2.columns || []).map((x) => x.cls)).size <= 1 && D.classes.length <= 1;
     for (const x of sum2.columns || []) out.push(`<li>${oneClass || fold(x.name).startsWith(fold(x.cls)) ? "" : esc(x.cls) + " "}${esc(x.name)}: ${esc(x.from ?? "\u2013")} \u2192 <b>${esc(x.to ?? "\u2013")}</b></li>`);
     const g = sum2.grants || {};
@@ -27402,7 +27739,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const skills = all.filter((n2) => !taken(n2));
     const need = p.tools ? p.count : Math.min(p.count, skills.length);
     const html = `${about}<p><b>${expertise ? `Pick ${p.count} skill${p.count > 1 ? "s" : ""} to gain Expertise in` : `Pick ${p.count} skill${p.count > 1 ? "s" : ""} to become proficient in`}</b>${expertise ? " (your Proficiency Bonus is doubled for them)" : ""}. Tick ${p.count > 1 ? "them" : "one"}, then Done.</p>
-    <div class="choice">${all.map((n2) => `<label class="row"><input type="checkbox" data-sk="${esc(n2)}" ${taken(n2) ? "disabled checked" : ""}> ${esc(n2)} <span class="muted small">${D.skills[n2]?.ab || ""} ${D.skills[n2] ? sign(D.skills[n2].bonus) : ""}</span>${taken(n2) ? ` <span class="muted small">(${expertise ? "already Expertise" : "already proficient"})</span>` : ""}</label>`).join("") || '<p class="muted">No skills to choose from.</p>'}</div>
+    <div class="choice">${all.map((n2) => `<label class="row"><input type="checkbox" data-sk="${esc(n2)}" ${taken(n2) ? "disabled checked" : ""}> ${esc(n2)} <span class="muted small">${D.skills[n2]?.ab || ""} ${D.skills[n2] ? sign2(D.skills[n2].bonus) : ""}</span>${taken(n2) ? ` <span class="muted small">(${expertise ? "already Expertise" : "already proficient"})</span>` : ""}</label>`).join("") || '<p class="muted">No skills to choose from.</p>'}</div>
     ${p.tools ? `<p class="small">Or tools instead (one per line), each counting as one of the ${p.count}:</p><textarea id="skTools" style="min-height:50px" placeholder="For example: Thieves\u2019 Tools"></textarea>` : ""}`;
     const toolList = () => String($("#skTools")?.value || "").split(/\n|,/).map((x) => x.trim()).filter(Boolean);
     const picked = () => [...document.querySelectorAll("#dlgBody [data-sk]:checked")].map((x) => x.dataset.sk).filter((n2) => !taken(n2));
@@ -27657,16 +27994,16 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const r = rollExpr(`${expr}${a.flat ? (a.flat > 0 ? "+" : "-") + Math.abs(a.flat) : ""}`);
     if (!r) return;
     const detail = r.parts.filter((p) => p.rolls).map((p) => p.rolls.join(" + ")).join(" + ");
-    const line = `${a.name}${crit ? " (critical)" : ""}: ${r.total} ${a.damageType} (${detail}${a.flat ? " " + sign(a.flat) : ""})`;
+    const line = `${a.name}${crit ? " (critical)" : ""}: ${r.total} ${a.damageType} (${detail}${a.flat ? " " + sign2(a.flat) : ""})`;
     logRoll(line);
     state.rolls = state.rolls.slice(0, 30);
-    toast(`${esc(a.name)}${crit ? " critical" : ""}: <b>${r.total}</b> ${esc(a.damageType)} <span class="muted">(${esc(detail)}${a.flat ? " " + sign(a.flat) : ""})</span>`, "roll", 5e3, true);
+    toast(`${esc(a.name)}${crit ? " critical" : ""}: <b>${r.total}</b> ${esc(a.damageType)} <span class="muted">(${esc(detail)}${a.flat ? " " + sign2(a.flat) : ""})</span>`, "roll", 5e3, true);
     const log = $("#rollLog");
     if (log) log.innerHTML = rollLogHtml();
   }
   async function acDialog() {
     const parts2 = D.acParts.map((p) => `<li>${esc(p.source)}: <b>${p.value}</b></li>`).join("");
-    const extra = [...(state.char.acBonuses || []).filter((b) => b.manual).map((b) => `<li>${esc(b.source)}: <b>${sign(b.value)}</b></li>`), ...+state.char.adjust?.ac ? [`<li>Adjustment: <b>${sign(+state.char.adjust.ac)}</b></li>`] : [], ...+state.char.play?.tempAdjust?.ac ? [`<li>Temporary: <b>${sign(+state.char.play.tempAdjust.ac)}</b></li>`] : []].join("");
+    const extra = [...(state.char.acBonuses || []).filter((b) => b.manual).map((b) => `<li>${esc(b.source)}: <b>${sign2(b.value)}</b></li>`), ...+state.char.adjust?.ac ? [`<li>Adjustment: <b>${sign2(+state.char.adjust.ac)}</b></li>`] : [], ...+state.char.play?.tempAdjust?.ac ? [`<li>Temporary: <b>${sign2(+state.char.play.tempAdjust.ac)}</b></li>`] : []].join("");
     await ask(`Armor Class ${D.ac}`, `<ul class="changes">${parts2}${extra}</ul>${D.acNotes.map((n2) => `<p class="small warn-text">${esc(n2)}</p>`).join("")}
     <p class="small muted">Worked out from what you have equipped on the Gear tab. ${state.char.acBase && state.char.acSource !== "calc" ? state.char.importedFrom === "D&D Beyond" ? "This character uses D&D Beyond\u2019s number (change it on the Import check)." : "This character still uses the old sheet\u2019s number." : ""}</p>`);
   }
@@ -28480,9 +28817,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const box = (l, val, extra = "") => val === "" || val == null ? "" : `<div class="sb-box"${extra}><span class="l">${l}</span><span class="v">${val}</span></div>`;
     const head = `<div class="sb-top"><div class="sb-name"><div class="n">${esc(v.blockName || v.name)}</div>${b.meta ? `<div class="m">${esc(b.meta)}</div>` : ""}</div>
     <div class="sb-boxes">${box("AC", esc(b.acValue ?? b.ac ?? "\u2013"))}${box("HP", esc(v.hpMax != null ? v.hpMax : b.hp || "\u2013"))}${box("Speed", esc(b.speed || "\u2013"))}
-    <button class="sb-box" data-act="cRoll" data-id="${id}" data-k="init" data-v="${b.initiative}" title="Roll initiative"><span class="l">Init</span><span class="v">${sign(b.initiative)}</span></button>${b.pb != null ? box("PB", sign(b.pb)) : ""}</div></div>`;
-    const scores = `<div class="sb-abil">${ABILITIES.map((ab3) => `<div class="sb-ab"><span class="l">${ab3}</span><button data-act="cRoll" data-id="${id}" data-k="check" data-ab="${ab3}" data-v="${chk(ab3)}" title="${ABILITY_NAMES[ab3]} check">${b.scores[ab3] ?? "\u2013"} (${sign(chk(ab3))})</button><button class="sv" data-act="cRoll" data-id="${id}" data-k="save" data-ab="${ab3}" data-v="${b.saveMods[ab3]}" title="${ABILITY_NAMES[ab3]} save">save ${sign(b.saveMods[ab3])}</button></div>`).join("")}</div>`;
-    const lines = b.lines.filter(([l]) => l !== "Saving Throws").map(([l, val]) => `<p class="sb-p"><b>${esc(l === "CR" ? "Challenge" : l)}</b> ${esc(val)}${l === "CR" && b.pb != null && !/PB/.test(val) ? ` \xB7 <b>PB</b> ${sign(b.pb)}` : ""}</p>`).join("");
+    <button class="sb-box" data-act="cRoll" data-id="${id}" data-k="init" data-v="${b.initiative}" title="Roll initiative"><span class="l">Init</span><span class="v">${sign2(b.initiative)}</span></button>${b.pb != null ? box("PB", sign2(b.pb)) : ""}</div></div>`;
+    const scores = `<div class="sb-abil">${ABILITIES.map((ab3) => `<div class="sb-ab"><span class="l">${ab3}</span><button data-act="cRoll" data-id="${id}" data-k="check" data-ab="${ab3}" data-v="${chk(ab3)}" title="${ABILITY_NAMES[ab3]} check">${b.scores[ab3] ?? "\u2013"} (${sign2(chk(ab3))})</button><button class="sv" data-act="cRoll" data-id="${id}" data-k="save" data-ab="${ab3}" data-v="${b.saveMods[ab3]}" title="${ABILITY_NAMES[ab3]} save">save ${sign2(b.saveMods[ab3])}</button></div>`).join("")}</div>`;
+    const lines = b.lines.filter(([l]) => l !== "Saving Throws").map(([l, val]) => `<p class="sb-p"><b>${esc(l === "CR" ? "Challenge" : l)}</b> ${esc(val)}${l === "CR" && b.pb != null && !/PB/.test(val) ? ` \xB7 <b>PB</b> ${sign2(b.pb)}` : ""}</p>`).join("");
     const item = (it) => {
       const u = it.uses, n2 = used[it.name] || 0;
       const pips = u ? ` <span class="pips inline">${Array.from({ length: u.max }, (_, k) => `<button class="pip sq" data-act="cUse" data-id="${id}" data-item="${esc(it.name)}" data-max="${u.max}" data-i="${k}" aria-pressed="${k < n2}" aria-label="${esc(it.name)} use ${k + 1}"></button>`).join("")}${u.recharge && n2 ? `<button class="inl" data-act="cRecharge" data-id="${id}" data-item="${esc(it.name)}" data-r="${u.recharge}">Roll recharge</button>` : ""}</span>` : "";
@@ -28551,7 +28888,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const r = rollExpr(expr);
     if (!r) return;
     if (crit) lastCompCrit = null;
-    const detail = r.parts.map((p) => p.rolls ? p.rolls.join(" + ") : sign(p.flat)).join(" ");
+    const detail = r.parts.map((p) => p.rolls ? p.rolls.join(" + ") : sign2(p.flat)).join(" ");
     const label = `${v.name}: ${item}${crit ? " (critical)" : ""}`;
     logRoll(`${label}: ${r.total} ${type} (${detail})`);
     state.rolls = state.rolls.slice(0, 30);
@@ -28622,7 +28959,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         return;
       }
       case "cRecharge": {
-        const roll = rollDie(6), ok3 = roll >= +el.dataset.r;
+        const roll = await askRolled(`${el.dataset.item}: Recharge`, `Roll a d6: it recharges on a ${el.dataset.r} or higher.`, "1d6");
+        if (roll == null) return;
+        const ok3 = roll >= +el.dataset.r;
         toast(`${esc(el.dataset.item)}: rolled ${roll}, ${ok3 ? "recharged" : "not yet"}`, ok3 ? "roll" : "roll bad");
         if (ok3) await apply(useCompanionAbility(CL(), id, el.dataset.item, -99, 99));
         return;
@@ -30796,7 +31135,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const v2 = b2[a];
       if (v2 === null || v2 === void 0) return "";
       const t = v2 + bonusOf2(c, a);
-      return `<span class="muted small" style="margin-left:auto">\u2192 <b class="num">${t}</b> (${sign(abilityMod(t))})</span>`;
+      return `<span class="muted small" style="margin-left:auto">\u2192 <b class="num">${t}</b> (${sign2(abilityMod(t))})</span>`;
     };
     const redraw = () => {
       $("#dlgBody").innerHTML = body();
@@ -31192,7 +31531,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   async function castAbilityDialog(p, about, later) {
     const v = await ask(
       p.title,
-      `<p>${esc(p.text)} for these spells.</p><div class="choice">${p.options.map((o) => `<button type="button" data-ab="${o.ab}"><span><b>${esc(o.name)}</b></span><span class="muted">${D.scores[o.ab]} (${sign(D.mods[o.ab])})</span></button>`).join("")}</div>`,
+      `<p>${esc(p.text)} for these spells.</p><div class="choice">${p.options.map((o) => `<button type="button" data-ab="${o.ab}"><span><b>${esc(o.name)}</b></span><span class="muted">${D.scores[o.ab]} (${sign2(D.mods[o.ab])})</span></button>`).join("")}</div>`,
       later,
       { onBody: (ev, finish) => {
         const b = ev.target.closest("[data-ab]");
@@ -31872,7 +32211,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     console.error(err);
     document.body.insertAdjacentHTML("beforeend", `<div class="banner bad" style="margin:10px">The sheet could not start${window.__elarunBoot?.build ? ` (v${window.__elarunBoot.build})` : ""}: ${esc(err.message)}</div>`);
   });
-  window.__sheet = { state, derive: () => D, render: () => render(), apply: (x, o) => apply(x, o), unchecked: () => fxUnchecked(), readings: (k) => fxReadings(k) };
+  window.__sheet = { state, derive: () => D, render: () => render(), apply: (x, o) => apply(x, o), unchecked: () => fxUnchecked(), allKeys: () => fxAllKeys(), readings: (k) => fxReadings(k) };
   (() => {
     let x0 = null, y0 = null, dx = 0, dy = 0, pg = null, way = null, canDown = false;
     document.addEventListener("touchstart", (e) => {
@@ -32007,7 +32346,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 248;
+  var BUILD = 249;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

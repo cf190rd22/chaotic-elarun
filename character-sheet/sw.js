@@ -9,7 +9,7 @@ const FILES = [
   'app/main.js',
   'lib/actions.js', 'lib/modetext.js', 'lib/onuse.js', 'lib/audit.js',
   'lib/hold.js', 'lib/rulings.js', 'lib/bonuses.js', 'lib/reminders.js', 'lib/trackers.js', 'lib/sharedlib.js', 'lib/richtext.js', 'lib/build.js', 'lib/creationcheck.js', 'lib/sources.js', 'lib/character.js', 'lib/companions.js', 'lib/dice.js', 'lib/engine.js', 'lib/equipment.js',
-  'lib/export.js', 'lib/formula.js', 'lib/inbox.js', 'lib/party.js', 'lib/inventory.js', 'lib/itemflags.js', 'lib/partystatus.js', 'lib/grants.js', 'lib/matching.js', 'lib/spirits.js', 'lib/layout.js', 'lib/icons.js', 'lib/dmgicons.js', 'lib/levelup.js', 'lib/library.js', 'lib/migrate-old.js', 'lib/ddb.js', 'lib/importmatch.js', 'lib/picks.js', 'lib/defences.js', 'lib/ownfx.js', 'lib/play.js',
+  'lib/export.js', 'lib/formula.js', 'lib/inbox.js', 'lib/party.js', 'lib/inventory.js', 'lib/itemflags.js', 'lib/partystatus.js', 'lib/grants.js', 'lib/matching.js', 'lib/spirits.js', 'lib/layout.js', 'lib/icons.js', 'lib/dmgicons.js', 'lib/levelup.js', 'lib/library.js', 'lib/migrate-old.js', 'lib/ddb.js', 'lib/ddbtext.js', 'lib/importmatch.js', 'lib/picks.js', 'lib/defences.js', 'lib/ownfx.js', 'lib/play.js',
   'lib/rules-data.js', 'lib/search.js', 'lib/secret.js', 'lib/spells.js', 'lib/statblock.js', 'lib/store.js', 'lib/sync.js', 'lib/text.js', 'lib/uses.js',
 ];
 const WAIT_MS = 4000;

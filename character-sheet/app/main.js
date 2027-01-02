@@ -35,6 +35,7 @@ import { itemFlags } from '../lib/itemflags.js';
 import { arcanumLevels, characterSpells, classSpellList, prepLimits, prepCounts, maxSpellLevel, castsWithSlots, canRitual, syncSubclassSpells, needsLand, LAND_TYPES, spellColumnChoices, spellGist, SPELL_FILTERS, filterSpells } from '../lib/spells.js';
 import { migrateOldCharacter } from '../lib/migrate-old.js';
 import * as DDB from '../lib/ddb.js';
+import * as DDBT from '../lib/ddbtext.js';
 import * as IM from '../lib/importmatch.js';
 import * as PK from '../lib/picks.js';
 import { auditLibrary, auditEntry } from '../lib/audit.js';
@@ -7229,6 +7230,7 @@ async function openMenu(startAt = null) {
       it('export', 'fa:floppy-disk', 'Save a backup of this character', '', { dis: !C }),
       it('import', 'fa:file-import', 'Open a character file', 'From your DM, a backup or the old sheet'),
       it('ddbPdf', 'fa:file-pdf', 'Import from D&D Beyond', 'Its character sheet PDF'),
+      it('ddbPaste', 'fa:pen', 'Paste from D&D Beyond', 'The character page, copied and pasted, when you can’t get the PDF'),
       it('reimport', 'fa:rotate', 'Re-read its file', 'The old-sheet file or D&D Beyond PDF again: what you’ve played and set up stays', { dis: !C }),
       it('loadLib', 'fa:database', 'Load D&D database file', state.libInfo ? `${state.lib.all().length} entries, ${dateTime(state.libInfo.loadedAt)}` : 'The DM\u2019s reference file (.html)'),
       ...(!dm && tok ? [it('msgDm', 'fa:comments', 'Message your DM', 'A note that pops up on your DM’s sheet')] : []),
@@ -7452,6 +7454,7 @@ async function openMenu(startAt = null) {
   if (v === 'abilities') { if (CL().locked) { toast('Character choices are locked: unlock them in the ⋯ menu.', 'warn'); return; } return abilitiesDialog(null); }
   if (v === 'import') return importCharacter();
   if (v === 'history') return openHistory();
+  if (v === 'ddbPaste') return importDdbPaste();
   if (v === 'undo') return undoListDialog();
   if (v === 'sources') return sourcesDialog();
   if (v === 'booksPw') return booksPasswordDialog();
@@ -11070,14 +11073,38 @@ async function importDdbPdf(f) {
   try { fields = await DDB.pdfFields(f.bytes); } catch (err) { await ask('Could not open', `<p>${esc(err.message)}</p>`); return; }
   if (!DDB.isDdbSheet(fields)) { await ask('Could not open', '<p>This PDF isn’t a D&D Beyond character sheet (it has no filled-in character form). In D&D Beyond: your character → Manage → Export to PDF.</p>'); return; }
   if (!state.lib && !(await libraryFirst('To bring in a D&D Beyond character, this sheet needs your DM’s library first.'))) return;
-  const { character: c, notes } = DDB.fromDdb(fields, state.lib);
+  const { character: c } = DDB.fromDdb(fields, state.lib);
+  return finishDdbImport(c, f.name, 'this PDF');
+}
+/** Menu: Paste from D&D Beyond. The character page's text, copied (select all, copy) from each tab and pasted in. */
+async function importDdbPaste() {
+  let text = '';
+  for (;;) {
+    const v = await ask('Paste from D&D Beyond', `<p class="small">On D&D Beyond, open your character. On each tab (the main page, <b>Actions</b>, <b>Spells</b>, <b>Inventory</b>, <b>Features &amp; Traits</b>) select all (Ctrl+A, or ⌘A on a Mac), copy, and paste here, one after another. The more tabs, the more comes across.</p>
+      <textarea id="ddbTxt" rows="9" class="ddb-paste" placeholder="Paste the page here…" aria-label="The D&D Beyond page, pasted">${esc(text)}</textarea>
+      <p class="small muted">Nothing is sent anywhere. What the page doesn’t show (coins, which kind of defence each is) is listed on the Import check for you to add.</p>`,
+      [{ label: 'Cancel', value: null }, { label: 'Import', value: true, kind: 'primary' }]);
+    if (!v) return;
+    text = $('#ddbTxt')?.value || text;
+    if (DDBT.isDdbText(text)) break;
+    const again = await ask('That isn’t a D&D Beyond character page', '<p>It needs the main character page at least (with Ability Scores, Saving Throws and Proficiency Bonus). Open your character on D&D Beyond, select all, copy, and paste again.</p>', [{ label: 'Cancel', value: null }, { label: 'Try again', value: true, kind: 'primary' }]);
+    if (!again) return;
+  }
+  if (!state.lib && !(await libraryFirst('To bring in a D&D Beyond character, this sheet needs your DM’s library first.'))) return;
+  let c;
+  try { ({ character: c } = DDBT.fromDdbText(text, state.lib)); } catch (err) { await ask('Could not read it', `<p>${esc(err.message)}</p>`); return; }
+  if (!c.levels.length) { await ask('No class found', '<p>The pasted page didn’t name a class and level (the line under the character’s name, like “Orc Bard 9”). Copy the main character page again, from the top.</p>'); return; }
+  return finishDdbImport(c, 'the pasted D&D Beyond page', 'the pasted page');
+}
+/** The last steps of a D&D Beyond import (PDF or pasted page): replace or keep, save, then the Import check. */
+async function finishDdbImport(c, fromName, what) {
   const same = state.chars.find((x) => x.importedFrom === 'D&D Beyond' && fold(x.name) === fold(c.name));
   if (same) {
-    const v = await ask('Replace?', `<p>${esc(c.name)} is already on this device from D&D Beyond. Replace it with this PDF? The current one is kept in History.</p>`, [{ label: 'Keep both', value: 'both' }, { label: 'Replace', value: 'replace', kind: 'danger' }]);
+    const v = await ask('Replace?', `<p>${esc(c.name)} is already on this device from D&D Beyond. Replace it with ${what}? The current one is kept in History.</p>`, [{ label: 'Keep both', value: 'both' }, { label: 'Replace', value: 'replace', kind: 'danger' }]);
     if (!v) return;
     if (v === 'replace') { await Store.snapshot(same, 'Before import'); c.id = same.id; }
   }
-  state.char = c; await persist(); await Store.snapshot(c, 'Imported from ' + f.name); renderSaveState();
+  state.char = c; await persist(); await Store.snapshot(c, 'Imported from ' + fromName); renderSaveState();
   state.tab = 'stats'; $('#main').style.display = ''; render();
   await importCheckDialog({ intro: `<p class="ic-intro"><b>${esc(c.name)}</b> imported: ${esc(D.classes.map((k) => `${k.cls} ${k.level}${k.subclass ? ` (${k.subclass})` : ''}`).join(' / '))}, ${esc(c.species || '')}. Sort these now or later (the <b>Import check</b> bar).</p>` });
   await importFollowUp();

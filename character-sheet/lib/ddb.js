@@ -250,7 +250,14 @@ export function fromDdb(f, lib = null) {
     // Matched by name, as gear ("Rations (1 day)"), as "Item (Scimitar)", as a magic item on a weapon ("Vorpal
     // Scimitar": Vorpal Sword), or as the one item whose text names it ("Mac-Fuirmidh Cittern": Instrument of the Bards).
     const plusless = name.replace(/,?\s*\+\d+\s*$/, '');
-    const mt = lib ? matchItem(lib, name, tables) || (plusless !== name ? matchItem(lib, plusless, tables) : null) : null;
+    let mt = lib ? matchItem(lib, name, tables) || (plusless !== name ? matchItem(lib, plusless, tables) : null) : null;
+    // D&D Beyond writes a magic weapon or armour as "Item, Base" ("Moon-Touched Sword, Scimitar"): the database may have it
+    // as "Moon-Touched Scimitar" or "Moonblade (Scimitar)". Listed on the Import check to say right or wrong.
+    const cm = !mt && lib ? /^(.+?),\s*([^,+]+?)$/.exec(plusless) : null;
+    if (cm) for (const cand of [`${cm[1]} (${cm[2]})`, cm[1].replace(/\b(Sword|Weapon|Armor|Armour|Axe|Bow|Blade|Hammer)$/i, cm[2]), cm[1]]) {
+      const hit = cand !== plusless ? matchItem(lib, cand, tables) : null;
+      if (hit?.entry) { mt = { ...hit, how: 'variant' }; if (!mt.base && tables && mundane(tables, cm[2])) mt.base = cm[2]; break; }
+    }
     const it = { id: 'ddb-' + i, name, qty, equipped: attuned.has(key) || weapons.has(key), attuned: attuned.has(key) };
     if (mt?.entry && mt.entry !== name) it.entry = mt.entry;
     if (mt?.base && fold(mt.base) !== key) it.base = mt.base;

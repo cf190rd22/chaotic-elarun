@@ -174,6 +174,11 @@ export function fromDdb(f, lib = null) {
 
   const features = [f.FeaturesTraits1, f.FeaturesTraits2, f.FeaturesTraits3, f.FeaturesTraits4, f.FeaturesTraits5, f.FeaturesTraits6].filter(Boolean).join('\n');
   const picked = [...features.matchAll(/^\s*\|\s*(.+?)\s*(?:•.*)?$/gm)].map((m) => m[1].replace(/\s*\([A-Za-z]+\)\s*$/, '').trim());
+  // What D&D Beyond lists under each feature, in page order ("* Expertise" then "| Persuasion", "| Performance"):
+  // the skills each one gave, so the sheet records them instead of asking.
+  const statedPicks = [...features.matchAll(/^\s*\*\s*(?:\d+:\s*)?(.+?)\s*•[^\n]*\n((?:[ \t]*\|[^\n]*(?:\n|$))*)/gm)]
+    .map((m) => ({ name: m[1].trim(), picks: [...m[2].matchAll(/^\s*\|\s*(.+?)\s*(?:•.*)?$/gm)].map((x) => x[1].trim()) }))
+    .filter((x) => x.picks.length);
   const said = (name) => picked.some((p) => fold(p) === fold(name)) || new RegExp(`\\|\\s*${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(features);
 
   // Subclasses: the one of each class's (from the database) that the features name.
@@ -367,6 +372,7 @@ export function fromDdb(f, lib = null) {
 
   c.legacy = { from: 'ddb', fields: f };
   // Matched to the way the sheet records a character built here (feats' lists, a Savant's spellbook, where each skill came from).
+  if (statedPicks.length) c.importPicks = statedPicks;
   if (lib) { const m = matchImported(c, lib); c = m.character; notes.push(...m.notes); }
   c.migrationNotes = notes;
   // Anything not in the database (items, spells, feats, background) is listed by the Import check itself, with a search to match it.

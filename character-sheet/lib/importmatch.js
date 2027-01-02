@@ -198,7 +198,25 @@ export function traceSkills(c0, lib, lc = null) {
     picks.forEach((k) => fixedCover.add(k));
   }
   const coveredP = new Set([...fixedCover, ...rec.prof]), coveredE = new Set(rec.exp);
-  const open = sources.filter((s) => !s.fixed && !alreadyFilled(c, s));
+  // What D&D Beyond listed under each feature (c.importPicks, in page order): those skills are recorded as that
+  // source's, not worked out or asked. Two features of one name (Expertise at 2 and 9) take the lists in order.
+  const stated = c.importPicks || [], usedSt = new Set(), settled = new Set(), doubled = [];
+  for (const s of sources) {
+    if (s.fixed || s.unknown || alreadyFilled(c, s)) continue;
+    const nm = s.key.startsWith('lv') ? (s.label.startsWith('Core ') ? s.label : s.key.replace(/^lv\d+:/, '')) : s.label;
+    const at = stated.findIndex((x, i) => !usedSt.has(`${i}:${!!s.exp}`) && fold(x.name) === fold(nm));
+    if (at < 0) continue;
+    usedSt.add(`${at}:${!!s.exp}`);
+    let cands = stated[at].picks.filter((k) => k in SKILLS && (s.exp ? expSet : profSet).includes(k) && (!s.from || s.from.includes(k)));
+    if (!s.exp && cands.length > (s.count || 1)) cands = [...cands.filter((k) => !expSet.includes(k)), ...cands.filter((k) => expSet.includes(k))];   // a feat's skill pick, not its Expertise pick
+    const take = cands.slice(0, s.count || 1);
+    if (!take.length) continue;
+    if (!s.exp) for (const k of take) if (fixedCover.has(k)) doubled.push({ skill: k, from: s.label });
+    put(c, s, take);
+    take.forEach((k) => (s.exp ? coveredE : coveredP).add(k));
+    settled.add(s);
+  }
+  const open = sources.filter((s) => !s.fixed && !settled.has(s) && !alreadyFilled(c, s));
   let best = -1, sols = [];
   const walk = (i, cp, ce, picks) => {
     if (sols.length > 400) return;
@@ -225,7 +243,7 @@ export function traceSkills(c0, lib, lc = null) {
     if (keys.size === 1) put(c, s, sols[0]?.[i] || []);
     else if (keys.size > 1 && bgKnown) asks.push({ key: s.key, label: s.label, count: s.count, exp: !!s.exp, options: [...new Set(sols.flatMap((p) => p[i] || []))].sort(), put: s.put });
   });
-  return { character: c, asks };
+  return { character: c, asks, doubled };
 }
 function alreadyFilled(c, s) {
   if (!s.put) return false;
@@ -278,6 +296,9 @@ export function matchImported(c0, lib) {
   matchBookSpells(c, lib, lc);
   matchTools(c, lib);
   const t = traceSkills(c, lib, lc);
+  // The 2024 rules: a skill you'd get twice is replaced by another of your choice. D&D Beyond can list it twice.
+  const bgName = c.background || 'your background';
+  for (const d of t.doubled || []) notes.push(`${d.skill} is given by both ${bgName} and ${d.from} on D&D Beyond. The 2024 rules say you pick a different skill instead of the second one: check which skill that is.`);
   t.character.importMatched = new Date().toISOString().slice(0, 10);
   return { character: t.character, notes };
 }

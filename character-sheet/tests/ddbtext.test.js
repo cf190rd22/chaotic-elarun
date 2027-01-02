@@ -262,6 +262,8 @@ test('paste: builds the character through the same importer as the PDF, and says
   assert.ok(c.custom.features.some((x) => x.name === 'Lucky Star' && /reroll/.test(x.text)));
   assert.ok(c.trackers.some((t) => t.label === 'Ring of Sparks: charges' && t.max === 3));
   assert.equal(c.importCheck.from, 'D&D Beyond (pasted page)');
+  // What the page lists under each feature is kept, in order, so skill choices are recorded rather than asked.
+  assert.deepEqual(c.importPicks.find((x) => x.name === 'Fighting Style')?.picks, ['Defense']);
   assert.ok(c.importCheck.items.some((x) => /Coins/.test(x.text)));
   // Missing tabs are named: a page with no Features & Traits, Spells or Inventory.
   const bare = fieldsFromText(page.slice(0, page.indexOf('Actions')));

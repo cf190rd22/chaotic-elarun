@@ -85,10 +85,15 @@ function toast(msg, kind = '', ms = 3500, html = false) {
   // A pop-up open: the message shows inside it (a page message would sit under the pop-up, unseen).
   const dlg = $('#dlg'); let box = $('#toasts');
   if (dlg?.open) { box = dlg.querySelector('.dlg-toasts') || dlg.appendChild(Object.assign(document.createElement('div'), { className: 'dlg-toasts toasts', ariaLive: 'polite' })); }
+  // A long one (Bloodied, a moment's reminders) sits its full time unless tapped, with a × to show it can be, then fades.
+  const sticky = ms >= 9000;
+  if (sticky) { el.classList.add('t-stay'); el.insertAdjacentHTML('afterbegin', '<span class="toast-x" aria-hidden="true">×</span>'); el.setAttribute('role', 'alert'); }
   box.appendChild(el);
-  while (box.children.length > 3) box.firstElementChild.remove();   // never cover the screen
+  // Never cover the screen: the oldest short ones go first, a long one only if nothing else can.
+  while (box.children.length > 3) (box.querySelector('.toast:not(.t-stay)') || box.firstElementChild).remove();
+  const gone = () => { if (!el.isConnected || el.classList.contains('t-fade')) return; el.classList.add('t-fade'); setTimeout(() => el.remove(), 700); };
   el.onclick = () => el.remove();
-  setTimeout(() => el.remove(), ms);
+  setTimeout(sticky ? gone : () => el.remove(), ms);
 }
 
 /** A message inside the open dialog, by its buttons (a toast would sit behind the dialog, unseen). */
@@ -1618,7 +1623,8 @@ function renderPins() {
   el.hidden = !items.length;
   if (!items.length) { el.innerHTML = ''; return; }
   const open = lsGet('pinOpen', false), nowN = items.filter((x) => x.now).length;
-  const line = (x) => `<div class="pin-i${x.now ? ' now' : ''}"><span class="pin-l">${x.now ? '● ' : ''}${esc(x.label)}</span> <span class="pin-t">${esc(x.text)}</span>${x.link ? ` <span class="muted small">${esc(x.link)}</span>` : ''}${x.pinned ? `<button type="button" class="x-sm" data-act="pinTog" data-k="${esc(x.k)}" aria-label="Unpin">×</button>` : ''}</div>`;
+  // The whole line opens its feature on a tap (its name isn't repeated here: that space goes back to the words).
+  const line = (x) => `<div class="pin-i${x.now ? ' now' : ''}">${x.link ? `<button type="button" class="pin-go" data-act="ruleFeat" data-name="${esc(x.link)}" title="Open ${esc(x.link)}">` : '<div class="pin-go">'}<span class="pin-l">${x.now ? '● ' : ''}${esc(x.label)}</span><span class="pin-t">${esc(x.text)}</span>${x.link ? '</button>' : '</div>'}${x.pinned ? `<button type="button" class="x-sm pin-x" data-act="pinTog" data-k="${esc(x.k)}" aria-label="Unpin">×</button>` : ''}</div>`;
   el.innerHTML = `<button type="button" class="pin-h" data-act="pinOpen" aria-expanded="${open}" title="${open ? 'Fold the Right now strip' : 'Show everything on the Right now strip'}">${ico('fa:thumbtack')} <b>Right now</b>${nowN ? ` <span class="pin-n">${nowN} on</span>` : ''}<span class="pin-peek">${open ? '' : esc(items[0].label + ': ' + items[0].text)}</span><span class="pin-car" aria-hidden="true">${open ? '▴' : '▾'}</span></button>${open ? `<div class="pin-list">${items.map(line).join('')}</div>` : ''}`;
 }
 /** The text a reminder's link points at (spell, feature, item), for suggestions. */
@@ -1742,30 +1748,45 @@ function rollNotesHtml(DF, svIcon) {
   const rows = [...(DF.checks || []).map((e) => line(e)), ...whenR.map((e) => line(e)), ...RN.rolls.map((e) => line(e)), ...(DF.init || []).map((e) => line({ ...e, what: /^[+-]\d+/.test(e.what) ? e.what : `${e.x === 'dis' ? 'Disadvantage' : 'Advantage'} on Initiative` })), ...(DF.attacks || []).map((e) => line(e)), ...(insp.length ? [`<div class="sv-h small muted">Heroic Inspiration when…</div>`, ...insp] : [])];
   return notesFold('rollNotes', 'From your features: checks, Initiative and attacks', rows);
 }
+/** The words of the feature (or feat, trait, item) a rule came from, found by its "Group: Name" label. */
+function featWords(why) {
+  if (!why) return '';
+  let list = []; try { list = ownTexts(CL(), LB()); } catch { return ''; }
+  const nm = (x) => fold(String(x || '').replace(/^[^:]*:\s*/, ''));
+  const hit = list.find((o) => o.why === why) || list.find((o) => nm(o.why) === nm(why));
+  return hit?.text || '';
+}
+/** One line of Rules from your features: short, and a tap opens the feature's own words and a way to its full entry. */
+function ruleLine(html, why, extra = '') {
+  const words = featWords(why), name = String(why || '').replace(/^[^:]*:\s*/, '');
+  return `<li class="rl-li"><details class="rl-d"><summary>${html} <span class="muted small rl-src">${esc(why || '')}</span></summary><div class="rl-more small">${words ? `<div class="txt rt">${renderDesc(words, descCtx())}</div>` : ''}${name ? `<button type="button" class="sm" data-act="ruleFeat" data-name="${esc(name)}">${ico('fa:book-open')} Open ${esc(name)}</button>` : ''}</div></details>${extra ? ` ${extra}` : ''}</li>`;
+}
 /** What the sheet read from the character's features and put in the numbers, and the rules in them it doesn't apply:
     those are listed so the player checks them, never dropped quietly. */
 function rulesCardHtml(DF) {
+  // Each line opens on a tap: the feature's own words, and a way to its full entry.
+  const rl = (t, why, extra = '') => ruleLine(esc(t), why, extra);
   const applied = [
-    ...(D.speedFeat || []).map((x) => `Speed +${x.n} ft. <span class="muted small">${esc(x.why)}</span>`),
-    ...(D.otherSpeeds || []).map((x) => `${esc(x.kind)} Speed ${x.ft} ft. <span class="muted small">${esc(x.why)}</span>`),
-    ...(D.hpFeat || []).map((x) => `Hit Point maximum +${x.n} <span class="muted small">${esc(x.why)}</span>`),
-    ...(D.critOn < 20 ? [`Critical Hit on ${D.critOn}–20 <span class="muted small">${esc(D.critWhy)}</span>`] : []),
-    ...(D.carrySize?.length ? [`Carrying capacity as one size larger <span class="muted small">${esc(D.carrySize.join(', '))}</span>`] : []),
-    ...(D.bloodiedWhy ? [`Bloodied whenever you’re below your Hit Point maximum <span class="muted small">${esc(D.bloodiedWhy)}</span>`] : []),
-    ...Object.entries(D.featSenses || {}).map(([k, v]) => `${esc(k)} ${v.ft} ft. <span class="muted small">${esc(v.why)}</span>`),
+    ...(D.speedFeat || []).map((x) => rl(`Speed +${x.n} ft.`, x.why)),
+    ...(D.otherSpeeds || []).map((x) => rl(`${x.kind} Speed ${x.ft} ft.`, x.why)),
+    ...(D.hpFeat || []).map((x) => rl(`Hit Point maximum +${x.n}`, x.why)),
+    ...(D.critOn < 20 ? [rl(`Critical Hit on ${D.critOn}–20`, D.critWhy)] : []),
+    ...(D.carrySize?.length ? [rl('Carrying capacity as one size larger', D.carrySize.join(', '))] : []),
+    ...(D.bloodiedWhy ? [rl('Bloodied whenever you’re below your Hit Point maximum', D.bloodiedWhy)] : []),
+    ...Object.entries(D.featSenses || {}).map(([k, v]) => rl(`${k} ${v.ft} ft.`, v.why)),
   ];
   // Readings the sheet is using on its best guess: marked until the player says they're right.
   const kinds = ['saves', 'checks', 'init', 'attacks', 'insp', 'dmg', 'resist', 'immune', 'vuln'];
   const onSp = (DF.onSpend || []).map((e) => ({ ...e, what: e.label, note: e.s, tempBtn: true }));
   const rev = [...kinds.flatMap((k) => DF[k] || []), ...(DF.when || []), ...onSp].filter((e) => e.review);
-  for (const e of onSp.filter((x) => !x.review)) applied.push(`${esc(e.label)} <span class="muted small">${esc(e.why)}</span> ${tempBtnHtml(e)}`);
+  for (const e of onSp.filter((x) => !x.review)) applied.push(rl(e.label, e.why, tempBtnHtml(e)));
   const un = DF.unread || [];
   const blood = (DF.stateNotes || []).filter((x) => x.state === 'bloodied');
   const mineRows = OF.fxRows(CL()), unchecked = fxUnchecked();
   const zeroNow = !!D.states?.zeroHp, bloodNowS = !!D.states?.bloodied;
   const isNow = (r) => (r.when === 'bloodied' && bloodNowS) || (r.when === 'zeroHp' && zeroNow);
   const isAlways = (r) => !r.when || r.when === 'always';
-  const mineLi = (r) => `<li>${esc(OF.fxText(r))}${howPill(ownHow(r))} <span class="muted small">${esc(r.src)}</span></li>`;
+  const mineLi = (r) => ruleLine(esc(OF.fxText(r)), r.src);
   const mineNow = mineRows.filter(isNow), mineAll = mineRows.filter((r) => !isNow(r) && isAlways(r)), mineWhen = mineRows.filter((r) => !isNow(r) && !isAlways(r));
   const chkHtml = unchecked.length ? `<div class="fx-todo">${REVIEW_TAG} <span>${unchecked.length} feature${unchecked.length === 1 ? '' : 's'}, feat${unchecked.length === 1 ? '' : 's'} and item${unchecked.length === 1 ? '' : 's'} not checked yet. Open one from Features or Items to check it, or</span> <button class="sm" data-act="fxNext">Check the next one</button></div>` : '<div class="fx-todo done small">✓ Everything on the sheet is checked</div>';
   if (!applied.length && !un.length && !rev.length && !blood.length && !mineRows.length && !unchecked.length) return '';
@@ -1790,7 +1811,7 @@ function rulesCardHtml(DF) {
   const whenN = (bloodNow ? 0 : blood.length) + mineWhen.length;
   const whenHtml = fold2('when', 'When something happens', whenN, `${bloodNow ? '' : bloodHtml}${mineWhen.length ? `<ul class="rules-ok">${mineWhen.map(mineLi).join('')}</ul>` : ''}`);
   const allN = mineAll.length + applied.length;
-  const allHtml = fold2('always', 'All the time', allN, `${mineAll.length ? `<div class="small muted">Your set-ups:</div><ul class="rules-ok">${mineAll.map(mineLi).join('')}</ul>` : ''}${applied.length ? `<div class="small muted">In your numbers:</div><ul class="rules-ok">${applied.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}`);
+  const allHtml = fold2('always', 'All the time', allN, `${mineAll.length ? `<div class="small muted">Your set-ups:</div><ul class="rules-ok">${mineAll.map(mineLi).join('')}</ul>` : ''}${applied.length ? `<div class="small muted">In your numbers:</div><ul class="rules-ok">${applied.join('')}</ul>` : ''}`);
   return `<div class="card" id="rulesCard"><h3>Rules from your features</h3>
     ${nowHtml}${chkHtml}${revHtml}${whenHtml}${allHtml}
     ${unHtml}
@@ -6186,6 +6207,8 @@ async function onClick(ev) {
       if (d && !openSide({ kind: 'details', id })) { d.open = true; d.scrollIntoView({ block: 'center' }); }
       return;
     }
+    case 'ruleFeat': { state.barOpen = null; renderBarDrop(); const vt = $('#vitals'); if (vt) vt.innerHTML = vitalsHtml(); }   // from a Rules line: close the bar's drop-down, then as below
+    // falls through
     case 'searchFeat': {   // a feature kept in the battle box: open its details (from the Features page)
       const find = () => [...document.querySelectorAll('[data-side^="ft:"]')].find((e) => fold(e.dataset.side.split(':').pop()) === fold(el.dataset.name));
       let f = find(); if (!f) { state.tab = 'features'; render(); f = find(); }

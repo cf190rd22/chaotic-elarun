@@ -3919,3 +3919,28 @@ details.sv-n .sv-pin { margin: 2px 0 6px 30px; }
 .fx-rev-l li.fx-flag button { min-height: 44px; margin: 4px 0 0; display: block; }
 /* A mode's "gives back uses … How many": room for the number and its arrow. */
 #aeOnRegN, #aeAfRegN { min-width: 88px; }
+/* Rules from your features: each line opens on a tap (the feature's words and its full entry). */
+.rules-ok .rl-li { list-style: none; margin-left: -18px; }
+.rl-d > summary { list-style: none; cursor: pointer; padding: 6px 0 6px 18px; position: relative; min-height: 32px; }
+.rl-d > summary::-webkit-details-marker { display: none; }
+.rl-d > summary::before { content: '▸'; position: absolute; left: 2px; top: 7px; color: var(--muted); font-size: 12px; transition: transform .15s; }
+.rl-d[open] > summary::before { transform: rotate(90deg); }
+.rl-d .rl-src { display: inline; }
+.rl-more { margin: 2px 0 8px 18px; padding: 8px 10px; border-left: 2px solid var(--border); background: color-mix(in srgb, var(--panel) 70%, transparent); border-radius: 0 8px 8px 0; }
+.rl-more .txt { max-height: 40vh; overflow: auto; margin-bottom: 8px; }
+.rl-more button { min-height: 44px; }
+/* Long messages (Bloodied, reminders): a × to show a tap closes it; fades at the end. */
+.toast.t-stay { position: relative; padding-right: 34px; }
+.toast .toast-x { position: absolute; top: 4px; right: 8px; font-size: 18px; line-height: 1; color: var(--muted); }
+.toast.t-fade { opacity: 0; transform: translateY(6px); transition: opacity .6s ease, transform .6s ease; }
+/* Right now strip: the feature's name opens it; the unpin × is a full-size target on a phone. */
+.pin-strip .pin-lk { border: 0; background: none; padding: 0 2px; min-height: 32px; color: var(--muted); font-size: 12.5px; text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
+.pin-strip .pin-lk:hover { color: var(--accent, #8ab4ff); }
+.pin-strip .pin-x { min-width: 44px; min-height: 44px; margin: -10px -10px -10px 0; font-size: 18px; }
+/* Right now strip lines: everything left-aligned, one tap target each (opens the feature). */
+.pin-strip .pin-i { flex-wrap: nowrap; align-items: flex-start; }
+.pin-strip .pin-go { flex: 1; min-width: 0; display: block; text-align: left; border: 0; background: none; color: inherit; padding: 4px 0; font: inherit; cursor: pointer; }
+.pin-strip .pin-go .pin-l { display: block; }
+.pin-strip .pin-go .pin-t { display: block; }
+.pin-strip button.pin-go:hover .pin-t { text-decoration: underline dotted; text-underline-offset: 3px; }
+.pin-strip .pin-h, .pin-strip .pin-h * { text-align: left; }

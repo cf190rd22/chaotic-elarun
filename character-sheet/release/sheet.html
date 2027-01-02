@@ -15014,7 +15014,7 @@ ${cleanName(f.name)}: ${p.text}`;
       picks.forEach((k) => fixedCover.add(k));
     }
     const coveredP = /* @__PURE__ */ new Set([...fixedCover, ...rec.prof]), coveredE = new Set(rec.exp);
-    const stated = c.importPicks || [], usedSt = /* @__PURE__ */ new Set(), settled = /* @__PURE__ */ new Set(), doubled = [];
+    const stated = c.importPicks || (c.legacy?.from === "ddb" ? featurePicks(c.legacy.fields) : []), usedSt = /* @__PURE__ */ new Set(), settled = /* @__PURE__ */ new Set(), doubled = [];
     for (const s of sources) {
       if (s.fixed || s.unknown || alreadyFilled(c, s)) continue;
       const nm2 = s.key.startsWith("lv") ? s.label.startsWith("Core ") ? s.label : s.key.replace(/^lv\d+:/, "") : s.label;
@@ -15277,6 +15277,10 @@ ${cleanName(f.name)}: ${p.text}`;
     }
     return rows;
   }
+  function featurePicks(f) {
+    const features = [f?.FeaturesTraits1, f?.FeaturesTraits2, f?.FeaturesTraits3, f?.FeaturesTraits4, f?.FeaturesTraits5, f?.FeaturesTraits6].filter(Boolean).join("\n");
+    return [...features.matchAll(/^\s*\*\s*(?:\d+:\s*)?(.+?)\s*•[^\n]*\n((?:[ \t]*\|[^\n]*(?:\n|$))*)/gm)].map((m) => ({ name: m[1].trim(), picks: [...m[2].matchAll(/^\s*\|\s*(.+?)\s*(?:•.*)?$/gm)].map((x) => x[1].trim()) })).filter((x) => x.picks.length);
+  }
   function fromDdb(f, lib = null) {
     const notes = [], autoMatched = [];
     const find = (type, name) => lib && name ? lib.find(type, name) : null;
@@ -15292,7 +15296,7 @@ ${cleanName(f.name)}: ${p.text}`;
     if (cls.length > 1) notes.push(`Level order unknown: recorded as ${cls.map(([a, b]) => `${b} ${a}`).join(" then ")}.`);
     const features = [f.FeaturesTraits1, f.FeaturesTraits2, f.FeaturesTraits3, f.FeaturesTraits4, f.FeaturesTraits5, f.FeaturesTraits6].filter(Boolean).join("\n");
     const picked = [...features.matchAll(/^\s*\|\s*(.+?)\s*(?:•.*)?$/gm)].map((m) => m[1].replace(/\s*\([A-Za-z]+\)\s*$/, "").trim());
-    const statedPicks = [...features.matchAll(/^\s*\*\s*(?:\d+:\s*)?(.+?)\s*•[^\n]*\n((?:[ \t]*\|[^\n]*(?:\n|$))*)/gm)].map((m) => ({ name: m[1].trim(), picks: [...m[2].matchAll(/^\s*\|\s*(.+?)\s*(?:•.*)?$/gm)].map((x) => x[1].trim()) })).filter((x) => x.picks.length);
+    const statedPicks = featurePicks(f);
     const said = (name) => picked.some((p) => fold(p) === fold(name)) || new RegExp(`\\|\\s*${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(features);
     for (const [name] of cls) {
       const k = c.levels.find((l) => fold(l.cls) === fold(name))?.cls || name;
@@ -17864,6 +17868,16 @@ ${v.join(", ")}`).join("\n\n");
       if (state.lib && state.char.importedFrom === "D&D Beyond" && !state.char.importMatched) {
         state.char = matchImported(state.char, state.lib).character;
         persist({ keepTime: true });
+      }
+    } catch {
+    }
+    try {
+      if (state.lib && state.char.importMatched && state.char.legacy?.from === "ddb") {
+        const t = traceSkills(state.char, state.lib).character;
+        if (JSON.stringify([t.levels, t.origins]) !== JSON.stringify([state.char.levels, state.char.origins])) {
+          state.char = t;
+          persist({ keepTime: true });
+        }
       }
     } catch {
     }
@@ -31458,6 +31472,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     return true;
   }
   async function importAsksDialog() {
+    {
+      const t = traceSkills(CL(), LB()).character;
+      if (JSON.stringify([t.levels, t.origins]) !== JSON.stringify([CL().levels, CL().origins])) await apply({ character: t });
+    }
     for (let guard = 0; guard < 12; guard++) {
       const a = skillAsks(CL(), LB())[0];
       if (!a) return;
@@ -31468,9 +31486,16 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       <p class="small muted">This only records where it came from: your bonuses stay the same. It matters when you change your background or species, or level down.</p>`,
         [{ label: "Later", value: null }, { label: "Save", value: "ok", kind: "primary" }],
         {
+          // No more than it gave: once that many are ticked, the rest can't be (untick one to change your mind).
           onOpen: (body) => {
+            const max = Math.min(a.count, a.options.length);
             const upd = () => {
-              body.querySelector("#iaCount").textContent = `${body.querySelectorAll("[data-ia]:checked").length} of ${a.count} ticked`;
+              const n2 = body.querySelectorAll("[data-ia]:checked").length;
+              body.querySelector("#iaCount").textContent = `${n2} of ${max} ticked`;
+              body.querySelectorAll("[data-ia]").forEach((i) => {
+                i.disabled = !i.checked && n2 >= max;
+                i.closest("label")?.classList.toggle("muted", i.disabled);
+              });
             };
             body.addEventListener("change", upd);
             upd();
@@ -32290,6 +32315,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         c.id = same2.id;
       }
     }
+    try {
+      c = syncTrackers(c, LB()).character;
+    } catch {
+    }
     state.char = c;
     await persist();
     await Store.snapshot(c, "Imported from " + fromName);
@@ -32344,7 +32373,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       [{ label: "Cancel", value: null }, { label: "Re-read", value: true, kind: "primary" }]
     );
     if (!ok3) return;
-    const next = { ...JSON.parse(JSON.stringify(fresh)) };
+    let next = { ...JSON.parse(JSON.stringify(fresh)) };
     for (const k of REIMPORT_KEEP) {
       if (cur[k] !== void 0) next[k] = JSON.parse(JSON.stringify(cur[k]));
       else delete next[k];
@@ -32355,6 +32384,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     if (notes.length) next.importCheck = { from: f.bytes ? "D&D Beyond" : "the old sheet", at: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10), items: notes.map((x) => ({ text: typeof x === "string" ? x : x.text || String(x), done: false })) };
     delete next.migrationNotes;
     await Store.snapshot(cur, "Before re-reading its file");
+    try {
+      next = syncTrackers(next, LB()).character;
+    } catch {
+    }
     await apply({ character: next, events: [] });
     await Store.snapshot(CL(), "Re-read from " + f.name);
     toast(`${esc2(cur.name)}: re-read from ${esc2(f.name)}${notes.length ? `. ${notes.length} thing${notes.length === 1 ? "" : "s"} to check: see Import check` : ""}`, notes.length ? "warn" : "", 6e3);
@@ -32923,7 +32956,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 252;
+  var BUILD = 253;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

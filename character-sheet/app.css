@@ -3962,3 +3962,11 @@ details.sv-n .sv-pin { margin: 2px 0 6px 30px; }
 .hd-card .track { margin: 4px 0; }
 /* A checked feature's Set up effects, among the panel's buttons */
 .fx-setup-btn { border: 1.5px solid #a855f7 !important; color: #c4a1ff; min-height: 44px; }
+/* A checked (or set-by-choices) review: folded, tap to see it all */
+.fx-rev.fx-fold > summary { cursor: pointer; list-style: none; min-height: 44px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.fx-rev.fx-fold > summary::-webkit-details-marker { display: none; }
+.fx-rev.fx-fold > summary::before { content: '▸'; color: var(--muted); }
+.fx-rev.fx-fold[open] > summary::before { content: '▾'; }
+.fx-rev.fx-fold:not([open]) { padding-top: 4px; padding-bottom: 4px; }
+.fx-box-wrap { flex-basis: 100%; }
+.fx-todo-btn { background: rgba(168, 85, 247, .10); }

@@ -1066,7 +1066,14 @@ const ovChip = (k, v, cls = '') => v === '' || v == null ? '' : `<div class="ov-
  * a Use button, the FEATURE / source line, My notes, the description, then the buttons at the bottom.
  */
 function ovHtml(x) {
-  const fxb = /^<!--fxbtn-->/.test(x.review || '') ? x.review : '';   // a checked feature's Set up effects: among the buttons
+  // A checked feature's Set up effects: among the panel's buttons, after ⚡ Mode and before → Party (or last).
+  const fxm = /<!--fxbtn-->([\s\S]*?)<!--\/fxbtn-->/.exec(x.review || ''), fxb = fxm ? fxm[1] : '';
+  if (fxm) x = { ...x, review: x.review.replace(fxm[0], '') };
+  // Not checked yet: its box opens under the buttons when that button is tapped.
+  const fxBoxM = /<!--fxbox-->([\s\S]*?)<!--\/fxbox-->/.exec(x.review || ''), fxBox = fxBoxM ? `<div class="fx-box-wrap" hidden>${fxBoxM[1]}</div>` : '';
+  if (fxBoxM) x = { ...x, review: x.review.replace(fxBoxM[0], '') };
+  if (fxb && x.buttons && /<button[^>]*data-act="itParty"/.test(x.buttons)) x = { ...x, buttons: x.buttons.replace(/(<button[^>]*data-act="itParty")/, `${fxb}$1`) };
+  const fxbEnd = fxb && !(x.buttons || '').includes(fxb) ? fxb : '';
   const desc = x.desc ? (x.descFold
     ? `<details class="ov-desc" open><summary><span class="grow">Description</span><button type="button" class="ov-all" data-act="ovFoldAll" aria-label="Fold or unfold every section">⊟ All</button></summary><div class="feat-desc">${x.desc}</div></details>`
     : `<div class="feat-desc">${x.desc}</div>`) : '';
@@ -1079,9 +1086,9 @@ function ovHtml(x) {
     ${x.use || ''}
     ${x.tag ? `<div class="ov-tagline"><span class="ov-tag">${esc(x.tag)}</span>${x.src ? `<span class="ov-src">${esc(x.src)}</span>` : ''}<span class="grow"></span>${x.desc && x.descFold ? '<button type="button" class="ov-fold" data-act="ovFoldDesc" aria-label="Fold the description">⊟</button>' : ''}</div>` : ''}
     ${x.notesKey ? notesBox(x.notesKey) : ''}
-    ${desc}${x.extra || ''}${/^<!--fxbtn-->/.test(x.review || '') ? '' : x.review || ''}
+    ${desc}${x.extra || ''}${x.review || ''}
     ${x.pins ? `<div class="ov-btns ov-pins">${x.pins}</div>` : ''}
-    ${(x.notesKey && !/^lib:/.test(x.notesKey)) || x.buttons || fxb ? `<div class="ov-foot">${x.notesKey && !/^lib:/.test(x.notesKey) ? remindBlock(x.name) : ''}${x.buttons || fxb ? `<div class="ov-btns">${x.buttons || ''}${fxb}</div>` : ''}</div>` : ''}`;
+    ${(x.notesKey && !/^lib:/.test(x.notesKey)) || x.buttons || fxb ? `<div class="ov-foot">${x.notesKey && !/^lib:/.test(x.notesKey) ? remindBlock(x.name) : ''}${x.buttons || fxbEnd ? `<div class="ov-btns">${x.buttons || ''}${fxbEnd}</div>` : ''}${fxBox}</div>` : fxBox}`;
 }
 /* ----- the battle dock: opens when you roll Initiative, closes at End battle. This turn's Action, Bonus Action,
    Reaction and Movement (tap when used), the start and end of turn reminders, and end-of-turn saves against conditions. */
@@ -1951,21 +1958,25 @@ function fxReviewHtml(key) {
   if (!key) return '';
   const c = CL(), sure = !c.reviewed?.[key] && fxSure(key), done = !!c.reviewed?.[key] || sure, mine = OF.fxRows(c).filter((r) => r.src === key), none = !!c.fx?.[key]?.none;
   // Checked, with nothing of your own set up: no box, just Set up effects among the panel's buttons (ovHtml moves it there).
-  if (done && !sure && !mine.length) return `<!--fxbtn--><button class="fx-setup-btn" data-act="fxSetup" data-k="${esc(key)}" title="Checked. Set up what it should do on the sheet">✎ Set up effects</button><!--/fxbtn-->`;
+  const fxBtn = `<!--fxbtn--><button class="fx-setup-btn" data-act="fxSetup" data-k="${esc(key)}" title="Set up what it should do on the sheet">✎ ${mine.length || none ? 'Change effects' : 'Set up effects'}</button><!--/fxbtn-->`;
+  if (done && !sure && !mine.length) return fxBtn;
   const rd = mine.length || none ? [] : fxReadings(key);
   const list = mine.length ? mine.map((r) => `<li>${esc(OF.fxText(r))}${howPill(ownHow(r))}</li>`).join('')
     : none ? '<li>Nothing: you said it doesn’t change anything on the sheet.</li>'
     : rd.length ? rd.map((x) => `<li${x.flag ? ' class="fx-flag"' : ''}>${x.flag ? `<span class="tag chk">Check</span> ${esc(x.t)} <button class="sm" data-act="${x.flag === 'act' ? 'ftToActions' : 'tAddFor'}" data-name="${esc(x.name)}">${x.flag === 'act' ? '＋ Add to Actions' : '＋ Add a tracker'}</button>` : x.un ? `<span class="tag">Not applied</span> ${esc(x.t)}${x.guess ? `<div class="small muted">Sheet’s reading: ${esc(x.guess)}</div>` : ''}` : `${esc(x.t)}${x.review && done ? ` ${REVIEW_TAG}` : ''}${howPill(x.how)}`}</li>`).join('')
     : '<li class="muted">Nothing yet: the sheet doesn’t apply anything from it. If it should change something, set up its effects; if nothing needs changing, tick it.</li>';
-  return `<div class="fx-rev${done ? ' done' : ''}" data-fxk="${esc(key)}">
-    <div class="fx-rev-h">${sure ? '<span class="fx-ok">✓ Set by your choices</span>' : done ? '<span class="fx-ok">✓ Checked</span>' : REVIEW_TAG}<b>${mine.length || none ? 'Your set-up' : 'What the sheet does with it'}</b></div>
+  const head = `${sure ? '<span class="fx-ok">✓ Set by your choices</span>' : done ? '<span class="fx-ok">✓ Checked</span>' : REVIEW_TAG}<b>${mine.length || none ? 'Your set-up' : 'What the sheet does with it'}</b>`;
+  const n = mine.length || rd.length;
+  const todoBtn = `<!--fxbtn--><button class="fx-setup-btn fx-todo-btn" data-act="fxRevTog" aria-expanded="false" title="What the sheet does with it: read, then tick or set up">Not checked yet ▸</button><!--/fxbtn-->`;
+  return `${done ? '' : `${todoBtn}<!--fxbox-->`}${done ? `<details class="fx-rev done fx-fold" data-fxk="${esc(key)}"><summary class="fx-rev-h">${head}${n ? ` <span class="muted small">(${n})</span>` : ''}</summary>` : `<div class="fx-rev" data-fxk="${esc(key)}">
+    <div class="fx-rev-h">${head}</div>`}
     ${!done && !mine.length && !none ? '<div class="small fx-todo-l">Not checked yet: read the feature, then tick if this is right, or set up what it should do.</div>' : ''}
     ${/^Item: /.test(key) ? '<div class="small muted">Its damage, AC and magic bonus come from the item’s own details (✎ Edit on the item). This is for anything more it does.</div>' : ''}
     <ul class="fx-rev-l">${list}</ul>
     ${OF.fxOnUse(c, key, 'button').some((r) => r.what !== 'tempHp') ? `<div class="small"><button class="sm" data-act="fxRun" data-k="${esc(key)}">▶ Do it now</button></div>` : ''}
     ${mine.some((r) => r.what === 'tempHp') ? `<div class="small">${[...new Map([...OF.fxButtons(c), ...OF.fxSpend(c)].filter((e) => e.why === key && (e.state !== 'bloodied' || D.states?.bloodied)).map((e) => [e.rk, e])).values()].map(tempBtnHtml).join(' ')}</div>` : ''}
-    <div class="rules-btns">${sure ? '' : done ? `<button data-act="fxUncheck" data-k="${esc(key)}">Mark for review again</button>` : `<button data-act="fxCheck" data-k="${esc(key)}">✓ I’ve checked this</button>`}<button data-act="fxSetup" data-k="${esc(key)}">✎ ${mine.length || none ? 'Change effects' : 'Set up effects'}</button></div>
-  </div>`;
+    ${sure ? '' : `<div class="rules-btns">`}${sure ? '' : done ? `<button data-act="fxUncheck" data-k="${esc(key)}">Mark for review again</button>` : `<button data-act="fxCheck" data-k="${esc(key)}">✓ I’ve checked this</button>`}${done ? '' : `<button data-act="fxSetup" data-k="${esc(key)}">✎ ${mine.length || none ? 'Change effects' : 'Set up effects'}</button>`}${sure ? '' : '</div>'}
+  ${done ? `</details>${fxBtn}` : '</div><!--/fxbox-->'}`;
 }
 /** A row of the builder. */
 const FX_AD_ALL = () => [...OF.FX_AD.filter(([k]) => !['save', 'check', 'skill'].includes(k)), ...ABILITIES.map((a) => [`save:${a}`, `${ABILITY_NAMES[a]} saving throws`]), ...ABILITIES.map((a) => [`check:${a}`, `${ABILITY_NAMES[a]} checks`]), ...Object.keys(SKILLS).map((n) => [`skill:${n}`, n])];
@@ -2747,12 +2758,24 @@ function renderSide() {
   const inSide = sideOn() && slot;
   const back = state.searchBack ? `<button type="button" class="sm s-back" data-act="searchBack" title="Back to your search">${ico('fa:chevron-left')} Back to search</button>` : '';
   if (slot) slot.innerHTML = x && inSide ? `<div class="card side"><h3>${back}<span class="grow"></span><button class="icon" data-act="sideClose" aria-label="Close">✕</button></h3><div class="side-body ov-inner">${x.html}</div></div>` : '';
+  if (slot && inSide) placeFxButtons(slot);
   if (!page) return;
   if (!x || inSide) { page.hidden = true; page.innerHTML = ''; document.body.classList.remove('detail-open'); return; }
   const scroll = page.querySelector('.detail-body')?.scrollTop || 0;
   page.innerHTML = `<div class="split" data-split="detail" title="Drag to resize · double-click to reset"></div><div class="ov-handle">${back}<span class="ov-bar" aria-hidden="true"></span><button class="ov-x" data-act="sideClose" aria-label="Close">✕</button></div><div class="detail-body ov-inner">${x.html}</div>`;
   page.hidden = false; document.body.classList.add('detail-open');
+  placeFxButtons(page);
   page.querySelector('.detail-body').scrollTop = scroll;
+}
+/** The purple Set up effects / Not checked yet button: among the panel's own buttons, after ⚡ Mode and before → Party
+    (an item's buttons come from its inventory row, so it's placed once the panel is drawn). */
+function placeFxButtons(root) {
+  const b = root.querySelector('.fx-setup-btn'), party = root.querySelector('[data-act="itParty"]');
+  if (!b || !party || b.nextElementSibling === party) return;
+  const row = b.parentElement;
+  party.before(b);
+  const w = root.querySelector('.fx-box-wrap'); if (w) party.parentElement.after(w);   // its box opens under that row
+  if (row && row.classList.contains('ov-btns') && !row.children.length) row.remove();
 }
 
 function renderHeader() {
@@ -6076,6 +6099,13 @@ async function onClick(ev) {
       next.stamps = { ...(next.stamps || {}), reviewed: new Date().toISOString() };
       await apply({ character: next, events: [] });
       return toast(el.dataset.act === 'fxCheck' ? '✓ Marked as checked' : 'Marked for review again', 'ok done');
+    }
+    case 'fxRevTog': {   // Not checked yet: show or hide its box
+      const w = el.closest('.side-body, .detail-body, .ov-foot')?.querySelector('.fx-box-wrap');
+      if (!w) return;
+      w.hidden = !w.hidden; el.setAttribute('aria-expanded', String(!w.hidden)); el.textContent = `Not checked yet ${w.hidden ? '▸' : '▾'}`;
+      if (!w.hidden) w.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      return;
     }
     case 'fxSetup': return fxSetupDialog(el.dataset.k);
     case 'fxNext': { const k = fxUnchecked()[0]; if (k) return fxSetupDialog(k); return toast('Everything is checked', 'ok done'); }

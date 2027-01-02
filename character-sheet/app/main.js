@@ -43,6 +43,7 @@ import * as OF from '../lib/ownfx.js';
 import { DMG_SVG } from '../lib/dmgicons.js';
 import { d20, rollDie, rollExpr } from '../lib/dice.js';
 import { ABILITIES, ABILITY_NAMES, SKILLS, abilityMod, MASTERY } from '../lib/rules-data.js';
+import { wordsOnUse as wordsOnUse0, wordsNow as wordsNow0 } from '../lib/onuse.js';
 import { fold, shortSource, setSourceTags, defaultShortSource, htmlToText } from '../lib/text.js';
 import { evaluate, isBonusFormula, bonusOf as adjValue } from '../lib/formula.js';
 import { renderDesc, inlineFmt, cleanNote } from '../lib/richtext.js';
@@ -1865,6 +1866,12 @@ function fxReadings(key) {
     const dismissed = (c.trackerDismissed || []).some((k) => k === 'use:' + fold(nm0).replace(/[^a-z0-9]+/g, '-'));
     if (!hasTr && !dismissed && LIMITED_USES.test(words)) out.push({ t: 'It has limited uses, but no tracker counts them', flag: 'tr', name: nm0 });
   }
+  // What its words say happens when you use it (Uncanny Metabolism): done by the sheet when its tracker is used.
+  const myTr = (D.trackers || []).find((t) => t.active !== false && ((t.link && same(t.link)) || same(t.label || ''))) || myRows.find((r) => r.tracker)?.tracker;
+  if (words && myTr) for (const e of wordsOnUse(words, myTr)) {
+    const label = e.what === 'regain' ? `When you use it: ${e.all ? 'all' : e.n} ${trackerName(e.tracker.label)} back` : `When you use it: ${e.what === 'heal' ? 'Hit Points back' : 'Temporary Hit Points'} (${wordsNow(e.s).text.replace(/\.$/, '')})`;
+    if (myTr) out.push({ t: label, how: e.what === 'regain' ? 'Done when you use it' : /\broll|\dd\d|\bdie\b/i.test(e.s) ? 'Asks what you rolled when you use it' : wordsNow(e.s).amount != null ? 'Done when you use it' : 'Asks the amount when you use it', sure: 1 });
+  }
   for (const e of DF.when || []) if (has(e.why)) out.push({ t: e.full ? `${e.full} (${e.when})` : `${e.what} (${e.when})`, review: !!e.review, how: e.stateLabel ? 'Switches on by itself then' : e.kind === 'saves' ? 'Shown under your saving throws' : 'Reminder only' });
   for (const e of DF.onSpend || []) if (has(e.why) && !e.own) out.push({ t: e.label, review: !!e.review, how: 'Given when you spend one' });
   for (const e of DF.stateNotes || []) if (has(e.why)) out.push({ t: e.s, note: true, how: 'Reminder while you’re Bloodied' });
@@ -2052,10 +2059,13 @@ async function fxRun(src, when) {
       if (n > 0) await apply(P.useTracker(CL(), LB(), t.key, -n));
       said.push(n > 0 ? `${esc(t.label)} +${n} (back to ${t.left + n}/${t.max})` : `${esc(t.label)} already full`);
     } else if (r.what === 'heal') {
-      const f = OF.fxFormula(r.value, fxFormulaCtx()), rr = rollExpr(f.expr);
-      if (!rr) { said.push('Hit Points: the formula can’t be read (✎ Set up effects)'); continue; }
-      await apply(P.heal(CL(), LB(), rr.total));
-      said.push(`regained <b>${rr.total} Hit Points</b> (${esc(f.expr)}: ${rr.parts.map((p) => p.rolls ? `[${p.rolls.join(', ')}]` : p.flat != null ? (p.flat < 0 ? `− ${-p.flat}` : `+ ${p.flat}`) : '').join(' ')})`);
+      const f = OF.fxFormula(r.value, fxFormulaCtx());
+      // No dice: the number it comes to. Dice: what you rolled at the table, never assumed ("Roll for me" if you tap it).
+      const flat = /\dd\d/.test(f.expr) ? null : rollExpr(f.expr);
+      const got = flat ? flat.total : await askRolled(`${src.replace(/^[^:]*:\s*/, '')}: Hit Points back`, `Regain ${OF.fxFormulaText(r.value)} (${f.expr}).`, f.expr);
+      if (got == null) { said.push('Hit Points: skipped'); continue; }
+      await apply(P.heal(CL(), LB(), got));
+      said.push(`regained <b>${got} Hit Points</b>`);
     } else if (r.what === 'tempHp') {
       const n = OF.fxValue(r.value, { mods: D.mods, pb: D.pb }), had = +CL().play?.temp || 0;
       if (n > had) { await apply(P.setTempHp(CL(), n)); said.push(`${n} Temporary Hit Points`); } else said.push(`Temporary Hit Points: you already have ${had}`);
@@ -2063,6 +2073,52 @@ async function fxRun(src, when) {
   }
   toast(`<b>${esc(src.replace(/^[^:]*:\s*/, ''))}:</b> ${said.join('; ')}`, 'ok done', 6000, true);
   return true;
+}
+const wordsOnUse = (text, own) => wordsOnUse0(text, D.trackers || [], own?.key, trackerName);
+const wordsNow = (s) => wordsNow0(s, D);
+/** Ask for a number the player rolled at the table; "Roll for me" only if they tap it. Never assumed. */
+async function askRolled(title, line, dice) {
+  const v = await ask(title, `<p class="small">${esc(line)}</p><p class="small muted">Type the total, or tap <b>Roll for me</b>${dice ? ` (${esc(dice)})` : ''}.</p>
+    <div class="dawn-row"><input type="number" inputmode="numeric" class="num" min="0" placeholder="Total" id="arN" aria-label="${esc(title)}" style="width:92px">${dice ? `<button type="button" class="sm" id="arMe">${ico('fa:dice')} Roll for me</button>` : ''}</div>`,
+    [{ label: 'Skip', value: false }, { label: 'Add', value: true, kind: 'primary' }], {
+      onBody: (ev) => { const b = ev.target.closest('#arMe'); if (!b) return; const r = rollExpr(dice); if (!r) return; $('#arN').value = r.total; b.innerHTML = `${ico('fa:dice')} ${esc(dice)}: ${r.parts.map((q) => (q.rolls ? `[${q.rolls.join(', ')}]` : q.flat != null ? (q.flat < 0 ? `− ${-q.flat}` : `+ ${q.flat}`) : '')).join(' ')} = ${r.total}`; },
+    });
+  const raw = $('#arN')?.value; const n = Math.floor(+raw);
+  return v && raw !== '' && n >= 0 ? n : null;
+}
+/** Spend a tracker, then do what its feature does when used: your own set-up if you made one, else what its words say. */
+async function useTrackerNow(key, n = 1) {
+  const tk = (D.trackers || []).find((x) => x.key === key);
+  await apply(P.useTracker(CL(), LB(), key, n));
+  if (!tk || n <= 0) return;
+  const srcs = fxSourcesOfTracker(tk);
+  for (const src of srcs) await fxRun(src, 'use');
+  if (srcs.length) return;
+  const f = ownOf(tk); if (!f) return;
+  const said = [];
+  for (const e of wordsOnUse(f.text, tk)) {
+    if (e.what === 'regain') {
+      const t = derive(CL(), LB()).trackers.find((x) => x.key === e.tracker.key); if (!t) continue;
+      const k = e.all ? t.used : Math.min(t.used, e.n);
+      if (k > 0) await apply(P.useTracker(CL(), LB(), t.key, -k));
+      said.push(k > 0 ? `${esc(trackerName(t.label))} +${k} (${t.left + k}/${t.max})` : `${esc(trackerName(t.label))} already full`);
+    } else {
+      const w = wordsNow(e.s), hp = e.what === 'heal';
+      const got = w.amount != null ? w.amount : await askRolled(`${f.name}: ${hp ? 'Hit Points back' : 'Temporary Hit Points'}`, w.text, w.dice);
+      if (got == null) { said.push(`${hp ? 'Hit Points' : 'Temporary Hit Points'}: skipped`); continue; }
+      if (hp) { await apply(P.heal(CL(), LB(), got)); said.push(`+${got} Hit Points`); }
+      else if (got > (+CL().play?.temp || 0)) { await apply(P.setTempHp(CL(), got)); said.push(`${got} Temporary Hit Points`); }
+      else said.push(`Temporary Hit Points: you already have ${+CL().play?.temp || 0}`);
+    }
+  }
+  if (said.length) toast(`<b>${esc(f.name)}:</b> ${said.join('; ')}`, 'ok done', 6000, true);
+}
+/** The feature a tracker counts (its link, or its own name). */
+function ownOf(t) {
+  let list = []; try { list = ownTexts(CL(), LB()); } catch { return null; }
+  const want = [t.link, t.label].filter(Boolean).map((x) => fold(cleanName(String(x).replace(/\s*:\s*charges$/i, ''))));
+  const o = list.find((x) => want.includes(fold(cleanName(x.why.replace(/^[^:]*:\s*/, '')))));
+  return o ? { name: o.why.replace(/^[^:]*:\s*/, ''), text: o.text || '' } : null;
 }
 /** The sources whose set-up runs when this tracker is used (linked by name, as the review box lists it). */
 const fxSourcesOfTracker = (t) => [...new Set(OF.fxRows(CL()).filter((r) => r.when === 'use').map((r) => r.src))].filter((src) => cleanName(src.replace(/^[^:]*:\s*/, '')) === cleanName(t.link || '') || cleanName(src.replace(/^[^:]*:\s*/, '')) === cleanName(t.label || ''));
@@ -4546,7 +4602,7 @@ async function actionInfo(r) {
     [...(r.kind === 'spell' ? [{ label: 'Cast', value: 'cast', kind: 'primary' }] : []), ...(r.tracker ? [{ label: `Use (${r.tracker.left} left)`, value: 'use', kind: 'primary', disabled: !r.tracker.left }] : []), ...(r.mode ? [{ label: r.modeOn ? 'Switch mode off' : 'Switch mode on', value: 'mode' }] : []), { label: battlePinned(bKey(r)) ? '⚔ In battle box ✓' : '⚔ Battle box', value: 'pin' }, { label: 'Edit', value: 'edit' }, { label: 'Close', value: null }]);
   if (v === 'pin') return toggleBattlePin(bKey(r));
   if (v === 'cast') return castDialog(r.spellIndex);
-  if (v === 'use') return apply(P.useTracker(CL(), LB(), r.tracker.key, 1));
+  if (v === 'use') return useTrackerNow(r.tracker.key, 1);
   if (v === 'mode') return modeToggle(r.key);   // the same as the ⚡ Modes button: items, uses, what happens as it ends
   if (v === 'edit') return actionEdit(r);
 }
@@ -6058,7 +6114,7 @@ async function onClick(ev) {
       // "Undo a use" is only a correction for a mis-tap (not a rule): shown only once one has been used.
       const v = await ask(tr.label, `<p class="tk-big num">${tr.left} <small class="muted">of ${tr.max} left</small></p>${back ? `<p class="small muted">${back}</p>` : ''}${tr.left < tr.max ? '<p class="small muted">Tapped Use by mistake? Undo a use puts it back.</p>' : ''}`,
         [{ label: 'Close', value: null }, ...(tr.left < tr.max ? [{ label: 'Undo a use', value: -1 }] : []), ...(tr.left > 0 ? [{ label: 'Use one', value: 1, kind: 'primary' }] : [])]);
-      if (v) return apply(P.useTracker(CL(), LB(), tr.key, v));
+      if (v) return v > 0 ? useTrackerNow(tr.key, v) : apply(P.useTracker(CL(), LB(), tr.key, v));
       return;
     }
     case 'dockTurn': return nextTurn();
@@ -6085,7 +6141,7 @@ async function onClick(ev) {
     case 'wardRaise': { const r = P.raiseWard(CL(), LB(), el.dataset.key); await apply(r); return; }
     case 'wardHit': return wardDialog(el.dataset.key, 'hit');
     case 'wardHeal': return wardDialog(el.dataset.key, 'heal');
-    case 'tpip': { const t = D.trackers.find((x) => x.key === el.dataset.key); const gone = el.getAttribute('aria-pressed') === 'true'; return apply(P.useTracker(CL(), LB(), t.key, gone ? -1 : 1)); }
+    case 'tpip': { const t = D.trackers.find((x) => x.key === el.dataset.key); const gone = el.getAttribute('aria-pressed') === 'true'; return gone ? apply(P.useTracker(CL(), LB(), t.key, -1)) : useTrackerNow(t.key, 1); }
     case 'tUse': {
       // An item's charges spent on its spells (the Mac-Fuirmidh Cittern): Use picks the spell, and casting spends the charge with it.
       if (+el.dataset.d > 0) { const sp = itemChargeSpells(el.dataset.key); if (sp) return itemSpellPick(sp); }
@@ -6096,9 +6152,8 @@ async function onClick(ev) {
         if (inBattle()) { await setTurn({ surge: true }); toast('Action Surge: +1 Action (A2)', '', 3000); }
         return;
       }
-      await apply(P.useTracker(CL(), LB(), el.dataset.key, +el.dataset.d));
-      // Its feature's set-up for "When I use it" (Uncanny Metabolism: regain all Focus Points and roll Hit Points back).
-      if (tk && +el.dataset.d > 0) for (const src of fxSourcesOfTracker(tk)) await fxRun(src, 'use');
+      // Its feature's "when you use it" (Uncanny Metabolism: all Focus Points back, and the Hit Points you rolled).
+      await useTrackerNow(el.dataset.key, +el.dataset.d);
       return eco ? markEco(eco) : undefined; }
     case 'fxRun': return fxRun(el.dataset.k, 'button');
     case 'ftToActions': {

@@ -101,3 +101,18 @@ export function suggestMode(text, { columns = {} } = {}) {
   if (out.resist.length) note(`Resistance to ${out.resist.join(', ')}`);
   return out;
 }
+
+/** The options a feature's words list to pick one from ("you can use one of the following Blade Flourish options"):
+    [{ name, text }] from the lines after that sentence that start "Name. ...". Fewer than two: none. */
+export function textOptions(text) {
+  const lines = String(text || '').split(/\n+/).map((s) => s.trim()).filter(Boolean);
+  const at = lines.findIndex((l) => /\b(?:one of the following|choose one of|following (?:\w+ ){0,3}options)\b/i.test(l));
+  if (at < 0) return [];
+  const out = [];
+  for (const l of lines.slice(at + 1)) {
+    const m = /^([A-Z][\w'’-]*(?: (?:of|the|and|[A-Z][\w'’-]*)){0,4})\.\s+(.+)$/.exec(l);
+    if (m) out.push({ name: m[1], text: m[2] });
+    else if (out.length) out[out.length - 1].text += `\n${l}`;
+  }
+  return out.length >= 2 ? out : [];
+}

@@ -17,7 +17,7 @@ import * as S from '../lib/statblock.js';
 import * as X from '../lib/export.js';
 import * as Y from '../lib/sync.js';
 import * as A from '../lib/actions.js';
-import { suggestMode, DAMAGE_TYPES } from '../lib/modetext.js';
+import { suggestMode, DAMAGE_TYPES, textOptions } from '../lib/modetext.js';
 import * as T from '../lib/trackers.js';
 import * as RM from '../lib/reminders.js';
 import { encryptText, decryptText, NO_LOCK } from '../lib/secret.js';
@@ -4409,11 +4409,12 @@ const showAfter = async (af) => {
 };
 
 async function modeToggle(key) {
+  if (A.actionPrefs(CL()).modes[key]?.options?.length) return modeOptToggle(key);
   const c = CL(), m = A.actionPrefs(c).modes[key] || {}, on = (c.play?.activeModes || []).includes(key), label = m.label || key;
   if (on) { const af = modesAfter(A.toggleMode(c, key).character, [key]); await apply({ character: af.character, events: [] }); toast(`⚡ ${esc(label)} off`); return showAfter(af); }
   // A number its text says you roll (Defensive Flourish: "add the number rolled to your AC") that the mode doesn't have
   // yet: asked for all the same, and kept in the mode from now on.
-  const row = actRow(key), fromText = row?.text ? suggestMode(row.text, { columns: D.columns }).effects.filter((e) => e.value === 'die' && !A.modeEffects(m).some((x) => x.stat === e.stat)) : [];
+  const row = actRow(key), fromText = (m.text || row?.text) ? suggestMode(m.text || row.text, { columns: D.columns }).effects.filter((e) => e.value === 'die' && !A.modeEffects(m).some((x) => x.stat === e.stat)) : [];
   let mode = m;
   if (fromText.length) { mode = { ...m, effects: [...(m.effects || []), ...fromText.map(({ why, ...x }) => x)] }; await apply(A.setMode(CL(), key, mode)); }
   const dice = A.modeEffects(mode).filter((e) => A.isModeDie(e.value));
@@ -4464,6 +4465,79 @@ async function modeToggle(key) {
     toast(`⚡ ${esc(label)} is on, but it doesn't change any numbers yet. <button type="button" class="linkish" data-act="aModeSetup" data-key="${esc(key)}">Set what it changes</button>`, 'alert', 8000, true); return;
   }
   toast(`⚡ ${esc(label)} on${what ? `: ${esc(what)}` : ''}${u === 'turn' ? ' until your next turn' : u === 'battle' ? ' until the battle ends' : ''}${!what && mode.notes ? ` · ${esc(mode.notes)}` : ''}`, values ? 'alert' : '');
+}
+/** Options on one line (Blade Flourish: Defensive, Slashing, Mobile), read from the boxes in its description. Each is
+    kept as a mode of its own under the line's key ("f:blade-flourish#opt:defensive-flourish"), so it spends, rolls and
+    lasts as any mode does. One that changes no number (Slashing Flourish) is done there and then: the use spent, the
+    roll asked for, and its words shown with the number. */
+const optKey = (key, name) => `${key}#opt:${fold(name).trim().replace(/[^a-z0-9]+/g, '-')}`;
+function optDraft(r, o) {
+  const sg = suggestMode(o.text, { columns: D.columns }), effects = sg.effects.map(({ why, ...x }) => x);
+  return { label: o.name, text: o.text, parent: r.key, ...(r.tracker ? { spend: r.tracker.key } : {}), ...(effects.length ? { effects, duration: sg.duration || 'turn' } : { instant: true }) };
+}
+const optDieOf = (r) => (r?.effects || []).find((x) => x.dice && /^(?:|extra)$/.test(x.type || ''))?.dice || (r?.effects || []).find((x) => x.dice)?.dice || '';
+function optSays(r, om) {
+  const ctx = { mods: D.mods, pb: D.pb }, bits = [];
+  if (om.spend) { const t = D.trackers.find((x) => x.key === om.spend); if (t) bits.push(`spends 1 ${trackerName(t.label)}`); }
+  const die = optDieOf(r);
+  if (/\broll|rolled\b/i.test(om.text || '') || A.modeEffects(om).some((e) => A.isModeDie(e.value))) bits.push(`asks for your roll${die ? ` (${die})` : ''}`);
+  if (!om.instant) { const w = A.modeNowText({ ...om, effects: A.modeEffects(om).map((e) => (A.isModeDie(e.value) ? { ...e, value: 9999 } : e)) }, {}, ctx).replace(/\+9999\b/g, '+ your roll'); bits.push(`${w || 'on'}${om.duration === 'turn' ? ' until the start of your next turn' : om.duration === 'battle' ? ' until the battle ends' : ''}`); }
+  else bits.push('then shows its words with your number');
+  const t = bits.join(' · ');
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+async function modeOptionsDialog(r, opts) {
+  const drafts = opts.map((o) => optDraft(r, o));
+  const v = await ask(`⚡ ${r.name}: options`, `<p class="small">Each box in its description becomes an option on this line. Check what the sheet read, untick any you don't want.</p>
+    <div class="mo-list">${drafts.map((d, i) => `<label class="mo-opt"><input type="checkbox" data-mo="${i}" checked><span><b>${esc(d.label)}</b><br><span class="small">${esc(optSays(r, d))}</span>${d.instant ? '' : `<br><label class="small">It lasts <select data-modur="${i}">${[['turn', 'Until the start of my next turn'], ['battle', 'Until the battle ends'], ['', 'Until I switch it off']].map(([k, l]) => `<option value="${k}" ${k === (d.duration || '') ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`}</span></label>`).join('')}</div>`,
+    [{ label: 'Cancel', value: null }, { label: 'Save options', value: 'save', kind: 'primary' }],
+    { check: () => (document.querySelectorAll('#dlgBody [data-mo]:checked').length ? '' : 'Tick at least one option') });
+  if (v !== 'save') return;
+  const keep = drafts.map((d, i) => ({ d, i })).filter(({ i }) => document.querySelector(`#dlgBody [data-mo="${i}"]`)?.checked);
+  let c = CL();
+  const old = A.actionPrefs(c).modes[r.key]?.options || [];
+  for (const k of old) c = A.setMode(c, k, null).character;
+  const keys = [];
+  for (const { d, i } of keep) {
+    const du = document.querySelector(`#dlgBody [data-modur="${i}"]`);
+    const m = du ? { ...d, ...(du.value ? { duration: du.value } : {}) } : d; if (du && !du.value) delete m.duration;
+    const k = optKey(r.key, d.label); keys.push(k); c = A.setMode(c, k, m).character;
+  }
+  c = A.setMode(c, r.key, { label: r.name, options: keys, ...(r.tracker ? { spend: r.tracker.key } : {}) }).character;
+  await apply({ character: c, events: [] });
+  toast(`⚡ ${esc(r.name)}: ${keys.length} options. Tap ⚡ on its line to use one.`, 'ok done');
+}
+async function modeOptToggle(key) {
+  const c = CL(), prefs = A.actionPrefs(c), m = prefs.modes[key], r = actRow(key), label = m.label || r?.name || key;
+  const opts = m.options.filter((k) => prefs.modes[k]);
+  const on = opts.filter((k) => (c.play?.activeModes || []).includes(k));
+  if (on.length) { for (const k of on) await modeToggle(k); return; }   // one that's on: the tap switches it off
+  if (inBattle() && c.play?.turn?.[`opt:${key}`]) {
+    const go = await ask(`⚡ ${label}`, `<p>You've used ${esc(label)} this turn. Its rules allow one per turn.</p>`, [{ label: 'Cancel', value: null }, { label: 'Use one anyway', value: 'go' }]);
+    if (go !== 'go') return;
+  }
+  const pick = await ask(`⚡ ${label}`, `<p>Which one?</p><div class="mo-list">${opts.map((k) => `<div class="small mo-says"><b>${esc(prefs.modes[k].label)}</b>: ${esc(optSays(r, prefs.modes[k]))}</div>`).join('')}</div>`,
+    [{ label: 'Cancel', value: null }, ...opts.map((k) => ({ label: prefs.modes[k].label, value: k, kind: 'primary' }))]);
+  if (!pick) return;
+  const om = prefs.modes[pick];
+  let done = false;
+  if (om.instant) done = await optInstant(pick, om, r);
+  else { await modeToggle(pick); done = (CL().play?.activeModes || []).includes(pick); }
+  if (done && inBattle()) await setTurn({ [`opt:${key}`]: true });
+}
+/** An option that changes no number: spend the use, ask for the roll, show its words with the number. */
+async function optInstant(key, om, r) {
+  const t = om.spend ? D.trackers.find((x) => x.key === om.spend) : null;
+  if (t && t.left < 1) {
+    const go = await ask(`⚡ ${om.label}`, `<p><b>No ${esc(t.label)} left</b> (0/${t.max}).</p><p class="small muted">It uses one. Use it anyway, for example if your DM says so?</p>`, [{ label: 'Cancel', value: null }, { label: 'Use it anyway', value: 'go' }]);
+    if (go !== 'go') return false;
+  }
+  const die = optDieOf(r), rolls = /\broll|rolled\b/i.test(om.text || '');
+  const n = rolls ? await askRolled(`⚡ ${om.label}`, `Roll ${(() => { const dn = A.dieNames(r?.text || '')[0]; return dn ? `your ${dn.replace(/\b\w/g, (x) => x.toUpperCase())} die` : 'your die'; })()}${die ? ` (${die})` : ''}.`, die) : null;
+  if (rolls && n == null) return false;
+  if (t && t.left > 0) await apply(P.useTracker(CL(), LB(), t.key, 1));
+  await ask(`⚡ ${om.label}${n != null ? `: ${n}` : ''}`, `${n != null ? `<p><b>You rolled ${n}.</b>${t ? ` <span class="small muted">1 ${esc(trackerName(t.label))} spent (${Math.max(0, t.left - 1)}/${t.max} left).</span>` : ''}</p>` : ''}${String(om.text || '').split(/\n+/).map((x) => `<p>${esc(x)}</p>`).join('')}`, [{ label: 'OK', value: null, kind: 'primary' }]);
+  return true;
 }
 /** One row of a mode's changes (kind 'num': a stat and a number; kind 'ad': Advantage / Disadvantage on something). */
 function modeRowHtml(kind, st = '', val = '', why = '', only = '') {
@@ -4698,7 +4772,7 @@ function actionCardHtml(r) {
     <div class="acard-btns c-btn">${x.btns}</div></div>`;
 }
 
-const actRow = (key) => (state.actRows && state.actRows.length ? state.actRows : A.actionRows(CL(), LB(), D)).find((r) => r.key === key);
+const actRow = (key) => { const rows = state.actRows && state.actRows.length ? state.actRows : A.actionRows(CL(), LB(), D); return rows.find((r) => r.key === key) || (String(key).includes('#opt:') ? rows.find((r) => r.key === String(key).split('#opt:')[0]) : undefined); };
 function rollEffect(r, i) {
   const e = r.effects[i];
   if (!e || !e.dice) return;
@@ -6056,7 +6130,18 @@ async function onClick(ev) {
     case 'searchBack': return searchBack();
     case 'ovFoldAll': { const box = el.closest('.ov-inner'); const ds = [...(box?.querySelectorAll('.feat-desc details') || [])]; const open = !ds.every((d) => d.open); ds.forEach((d) => { d.open = open; }); el.textContent = open ? '⊟ All' : '⊞ All'; return; }
     case 'ovFoldDesc': { const d = el.closest('.ov-inner')?.querySelector('.ov-desc'); if (d) { d.open = !d.open; el.textContent = d.open ? '⊟' : '⊞'; } return; }
-    case 'aModeSetup': { const r = (state.actRows && state.actRows.length ? state.actRows : A.actionRows(CL(), LB(), D)).find((x) => x.key === el.dataset.key); if (r) return actionEdit(r, { mode: true }); return; }
+    case 'aModeSetup': {
+      const r = (state.actRows && state.actRows.length ? state.actRows : A.actionRows(CL(), LB(), D)).find((x) => x.key === el.dataset.key); if (!r) return;
+      // Its words list options to pick one from (Blade Flourish): offer them as options on this one line.
+      const opts = textOptions(r.text), cur = A.actionPrefs(CL()).modes[r.key];
+      if (opts.length && !el.dataset.one) {
+        const v = await ask(`⚡ ${r.name}`, `<p>Its description lists <b>${opts.length} options</b> to pick one from: ${opts.map((o) => esc(o.name)).join(', ')}.</p><p class="small muted">Options on one line: tap ⚡ and pick which one, then it spends the use and asks for your roll.</p>`,
+          [{ label: 'Cancel', value: null }, { label: 'One mode', value: 'one' }, { label: cur?.options ? 'Change the options' : `Set up the ${opts.length} options`, value: 'opts', kind: 'primary' }]);
+        if (v === 'opts') return modeOptionsDialog(r, opts);
+        if (v !== 'one') return;
+      }
+      return actionEdit(r, { mode: true });
+    }
     case 'spEdit': return spellEditDialog(+el.dataset.i);
     case 'tInfo': { const t = D.trackers.find((x) => x.key === el.dataset.key); if (!t) return; if (openSide({ kind: 'tracker', key: t.key })) return; return ask(tkFull(t), trackerInfoHtml(t)); }
     case 'syncInfo': return syncSettingsDialog();
@@ -11444,7 +11529,7 @@ async function boot() {
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch((err) => console.warn('Offline copy not available:', err));
 }
 boot().catch((err) => { console.error(err); document.body.insertAdjacentHTML('beforeend', `<div class="banner bad" style="margin:10px">The sheet could not start${window.__elarunBoot?.build ? ` (v${window.__elarunBoot.build})` : ''}: ${esc(err.message)}</div>`); });
-window.__sheet = { state, derive: () => D, render: () => render(), apply: (x, o) => apply(x, o), unchecked: () => fxUnchecked(), allKeys: () => fxAllKeys(), readings: (k) => fxReadings(k) };   // for checks in tests and the console
+window.__sheet = { state, derive: () => D, render: () => render(), apply: (x, o) => apply(x, o), unchecked: () => fxUnchecked(), allKeys: () => fxAllKeys(), readings: (k) => fxReadings(k), actRows: () => actRowsFor(), prefs: () => A.actionPrefs(CL()) };   // for checks in tests and the console
 
 /* ----- phone: swipe the details page down (from its top) or to the right to close it. While it's open the page
    underneath stays where it is: the drag is the panel's own, never a scroll of the sheet. ----- */

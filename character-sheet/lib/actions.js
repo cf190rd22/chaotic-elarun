@@ -587,7 +587,7 @@ export function actionRows(c, lib, d) {
     // Numbers the player added to a feature or item use (Adjust numbers on its ✎).
     const own = (r.kind === 'feature' || r.kind === 'item') && prefs.own?.[r.key];
     if (own) Object.assign(r, ownNumbers(own, ownVars), { own: true });
-    rows.push({ ...r, group, starred: prefs.starred.includes(r.key), quick: prefs.quick.includes(r.key), hidden: prefs.hidden.includes(r.key), ownHidden: prefs.hidden.includes(r.key), mode: prefs.modes[r.key] || null, modeOn: (c.play?.activeModes || []).includes(r.key) });
+    rows.push({ ...r, group, starred: prefs.starred.includes(r.key), quick: prefs.quick.includes(r.key), hidden: prefs.hidden.includes(r.key), ownHidden: prefs.hidden.includes(r.key), mode: prefs.modes[r.key] || null, modeOn: (c.play?.activeModes || []).some((k) => k === r.key || k.startsWith(`${r.key}#opt:`)) });
   };
 
   // Weapons.

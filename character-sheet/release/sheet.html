@@ -3985,6 +3985,11 @@ details.sv-n .sv-pin { margin: 2px 0 6px 30px; }
 .fx-box-wrap { flex-basis: 100%; }
 .fx-todo-btn { background: rgba(168, 85, 247, .10); }
 .fx-done-btn { border-color: #4ade80 !important; color: #86efac; background: rgba(74, 222, 128, .08); }
+.mo-list { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+.mo-opt { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line, #2a3342); border-radius: 8px; min-height: 44px; }
+.mo-opt input[type="checkbox"] { margin-top: 3px; width: 20px; height: 20px; }
+.mo-says { padding: 2px 0; }
+.mo-opt select { max-width: 100%; padding-right: 28px; }
 
 </style>
 <script>
@@ -9049,7 +9054,7 @@ ${it.text || ""}`)])];
       const group = prefs.group[r.key] || r.group || "other";
       const own = (r.kind === "feature" || r.kind === "item") && prefs.own?.[r.key];
       if (own) Object.assign(r, ownNumbers(own, ownVars), { own: true });
-      rows.push({ ...r, group, starred: prefs.starred.includes(r.key), quick: prefs.quick.includes(r.key), hidden: prefs.hidden.includes(r.key), ownHidden: prefs.hidden.includes(r.key), mode: prefs.modes[r.key] || null, modeOn: (c.play?.activeModes || []).includes(r.key) });
+      rows.push({ ...r, group, starred: prefs.starred.includes(r.key), quick: prefs.quick.includes(r.key), hidden: prefs.hidden.includes(r.key), ownHidden: prefs.hidden.includes(r.key), mode: prefs.modes[r.key] || null, modeOn: (c.play?.activeModes || []).some((k) => k === r.key || k.startsWith(`${r.key}#opt:`)) });
     };
     for (const a of d.attacks) add({
       key: keyOf("w", a.name + (a.key === "unarmed" ? "" : "-" + a.key)),
@@ -9736,6 +9741,19 @@ ${cleanName(f.name)}: ${p.text}`;
     if (out.resist.length) note(`Resistance to ${out.resist.join(", ")}`);
     return out;
   }
+  function textOptions(text) {
+    const lines = String(text || "").split(/\n+/).map((s) => s.trim()).filter(Boolean);
+    const at = lines.findIndex((l) => /\b(?:one of the following|choose one of|following (?:\w+ ){0,3}options)\b/i.test(l));
+    if (at < 0) return [];
+    const out = [];
+    for (const l of lines.slice(at + 1)) {
+      const m = /^([A-Z][\w'’-]*(?: (?:of|the|and|[A-Z][\w'’-]*)){0,4})\.\s+(.+)$/.exec(l);
+      if (m) out.push({ name: m[1], text: m[2] });
+      else if (out.length) out[out.length - 1].text += `
+${l}`;
+    }
+    return out.length >= 2 ? out : [];
+  }
 
   // lib/richtext.js
   var CONDITIONS = [
@@ -10376,8 +10394,8 @@ ${cleanName(f.name)}: ${p.text}`;
     if (!lib) return res;
     for (const { cls, level } of classLevels(c)) {
       const ce = lib.find("class", cls), sub = (c.subclasses || {})[cls], se = sub ? lib.find("subclass", sub) : null;
-      for (const f of featuresUpTo(ce, level)) fromText(f.text, `${cls}: ${f.name}`);
-      for (const f of featuresUpTo(se, level)) fromText(f.text, `${sub}: ${f.name}`);
+      for (const f of featuresUpTo(ce, level)) fromText(chosenOnly(c, f), `${cls}: ${f.name}`);
+      for (const f of featuresUpTo(se, level)) fromText(chosenOnly(c, f), `${sub}: ${f.name}`);
     }
     const sp = c.species ? lib.find("species", c.species) : null;
     if (sp) for (const t of speciesTraits(sp)) fromText(t.text, `${sp.name}: ${t.name}`, { species: true });
@@ -10498,13 +10516,38 @@ ${cleanName(f.name)}: ${p.text}`;
     bloodied: /\byou are considered Bloodied if your current Hit Points are below your Hit Point maximum/i,
     carry: /\bcount as one size larger (?:\([^)]*\) )?when determining your carrying capacity/i
   };
+  function chosenOnly(c, f) {
+    const text = String(f?.text || "");
+    const picks = [
+      ...(c.custom?.features || []).filter((x) => x.group && fold(x.group) === fold(f.name)).map((x) => x.name),
+      ...(c.importPicks || []).filter((x) => fold(x.name) === fold(f.name)).flatMap((x) => x.picks || [])
+    ].map((x) => fold(x).trim());
+    if (!picks.length) return text;
+    const names = (inlineOptions(text) || []).map((o) => String(o.name || "").trim()).filter(Boolean);
+    if (names.length < 2) return text;
+    const lines = text.split("\n");
+    const at = lines.map((l, i) => {
+      const t = l.trim();
+      const n2 = names.find((x) => t === x || t.startsWith(`${x}.`) || t.startsWith(`${x}:`));
+      return n2 ? { i, n: n2 } : null;
+    }).filter(Boolean);
+    if (at.length < 2) return text;
+    const chosen = at.filter((a) => picks.some((p) => p === fold(a.n).trim() || p.startsWith(fold(a.n).trim())));
+    if (!chosen.length) return text;
+    const keep = lines.slice(0, at[0].i);
+    for (const a of chosen) {
+      const j = at.indexOf(a), end = at[j + 1] ? at[j + 1].i : lines.length;
+      keep.push(...lines.slice(a.i, end));
+    }
+    return keep.join("\n");
+  }
   function ownTexts(c, lib) {
     const out = [];
     if (!lib) return out;
     for (const { cls, level } of classLevels(c)) {
       const ce = lib.find("class", cls), sub = (c.subclasses || {})[cls], se = sub ? lib.find("subclass", sub) : null;
-      for (const f of featuresUpTo(ce, level)) out.push({ text: f.text, why: `${cls}: ${f.name}`, cls, at: f.level, level });
-      for (const f of featuresUpTo(se, level)) out.push({ text: f.text, why: `${sub}: ${f.name}`, cls, at: f.level, level });
+      for (const f of featuresUpTo(ce, level)) out.push({ text: chosenOnly(c, f), why: `${cls}: ${f.name}`, cls, at: f.level, level });
+      for (const f of featuresUpTo(se, level)) out.push({ text: chosenOnly(c, f), why: `${sub}: ${f.name}`, cls, at: f.level, level });
     }
     const sp = c.species ? lib.find("species", c.species) : null;
     if (sp) for (const t of speciesTraits(sp)) out.push({ text: t.text, why: `${sp.name}: ${t.name}`, species: true });
@@ -10704,7 +10747,7 @@ ${cleanName(f.name)}: ${p.text}`;
       const inItems = new Set((k.subEntry.sections || []).flatMap((s) => (s.items || []).map((i) => i.text || "")).join("\n").split(/(?<=[.!?])\s+|\n/).map((x) => x.trim()));
       return { name: k.subclass, from: k.subclass, level: k.level, text: String(k.subEntry.text).split(/(?<=[.!?])\s+|\n/).filter((x) => !inItems.has(x.trim())).join("\n") };
     });
-    const grants = featureGrants([...features, ...subTexts], { weaponNames: [...equipmentTables(lib)?.weapons?.values() || []].map((w) => w.name) });
+    const grants = featureGrants([...features.map((f) => ({ ...f, text: chosenOnly(c, f) })), ...subTexts], { weaponNames: [...equipmentTables(lib)?.weapons?.values() || []].map((w) => w.name) });
     const profs = withGrants(c.proficiencies, grants);
     const hasFeature = (re) => features.some((f) => re.test(f.name));
     const hasFeat = (re) => feats.some((f) => re.test(f.name));
@@ -19045,7 +19088,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const mineLi = (r) => ruleLine(esc2(fxText(r)), r.src);
     const mineNow = mineRows.filter(isNow), mineAll = mineRows.filter((r) => !isNow(r) && isAlways(r)), mineWhen = mineRows.filter((r) => !isNow(r) && !isAlways(r));
     const chkHtml = unchecked.length ? `<div class="fx-todo">${REVIEW_TAG} <span>${unchecked.length} feature${unchecked.length === 1 ? "" : "s"}, feat${unchecked.length === 1 ? "" : "s"} and item${unchecked.length === 1 ? "" : "s"} not checked yet. Open one from Features or Items to check it, or</span> <button class="sm" data-act="fxNext">Check the next one</button></div>` : '<div class="fx-todo done small">\u2713 Everything on the sheet is checked</div>';
-    if (!applied.length && !un.length && !rev.length && !blood.length && !mineRows.length && !unchecked.length) return "";
+    if (!applied.length && !un.length && !rev.length && !blood.length && !mineRows.length && !unchecked.length && !(CL().reminders || []).length) return "";
     const bloodNow = !!D.states?.bloodied;
     const revHtml = rev.length ? `<div class="rules-rev"><div class="rules-rev-h">${REVIEW_TAG} ${rev.length} reading${rev.length === 1 ? "" : "s"} under review</div>
     <p class="small">The sheet is using its best reading of ${rev.length === 1 ? "this rule" : "these rules"}. Check each against the feature\u2019s words and say if it\u2019s right.</p>
@@ -19055,9 +19098,21 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       <div class="rules-btns"><button data-act="ruleOk" data-k="${esc2(e.rk)}">\u2713 That\u2019s right</button><button data-act="ruleNo" data-k="${esc2(e.rk)}">\u2717 That\u2019s wrong</button></div></div>`).join("")}</div>` : "";
     const num6 = un.filter((u) => u.label !== "A rule to remember"), keep = un.filter((u) => u.label === "A rule to remember");
     const unItem = (u) => `<div class="rules-un-f"><b>${esc2(u.why)}</b> <span class="tag">${esc2(u.label)}</span><div class="small">${ruleText(u)}</div>${u.guess ? `<div class="small rules-guess">${REVIEW_TAG} Sheet\u2019s reading (not applied): <b>${esc2(u.guess)}</b></div>` : ""}${u.rk ? `<div class="rules-btns"><button data-act="ruleReset" data-k="${esc2(u.rk)}">Use the sheet\u2019s reading again</button></div>` : ""}</div>`;
-    const unHtml = un.length ? `<div class="rules-un"><div class="rules-un-h">\u26A0 ${un.length} rule${un.length === 1 ? "" : "s"} the sheet doesn\u2019t apply: check ${un.length === 1 ? "it" : "them"} yourself</div>
-    ${num6.map(unItem).join("")}
-    ${keep.length ? `<details class="rules-keep"${num6.length ? "" : " open"}><summary>${keep.length} rule${keep.length === 1 ? "" : "s"} to remember (they don\u2019t change your numbers)</summary>${keep.map(unItem).join("")}</details>` : ""}</div>` : "";
+    const unHtml = num6.length ? `<div class="rules-un"><div class="rules-un-h">\u26A0 ${num6.length} rule${num6.length === 1 ? "" : "s"} the sheet doesn\u2019t apply: check ${num6.length === 1 ? "it" : "them"} yourself</div>
+    ${num6.map(unItem).join("")}</div>` : "";
+    const REM_WHEN = Object.fromEntries(WHEN || []);
+    const rems = (() => {
+      try {
+        return activeReminders(CL(), LB());
+      } catch {
+        return [];
+      }
+    })();
+    const remLi = (short2, full, link, when, btns = "") => `<li class="rl-li"><details class="rl-d"><summary>${ico("fa:bell")} ${esc2(short2)} <span class="muted small rl-src">${esc2(link || "")}${when ? ` \xB7 ${esc2(when)}` : ""}</span></summary><div class="rl-more small"><div class="txt rt">${full}</div><div class="row wrap">${btns}${link ? `<button type="button" class="sm" data-act="ruleFeat" data-name="${esc2(link)}">${ico("fa:book-open")} Open ${esc2(link)}</button>` : ""}</div></div></details></li>`;
+    const remRows = [
+      ...rems.map((r) => remLi(shortText(r.text), esc2(r.full || r.text), r.link, REM_WHEN[r.when] || "", r.auto ? "" : `<button type="button" class="sm" data-act="remEdit" data-id="${esc2(r.id || "")}" data-link="${esc2(r.link || "")}" data-when="${esc2(r.when)}">\u270E Edit</button>`)),
+      ...keep.map((u) => remLi(shortText(String(u.s || u.note || "").split(/(?<=[.!?])\s+/)[0]), ruleText(u), String(u.why || "").replace(/^[^:]*:\s*/, ""), ""))
+    ];
     const bloodHtml = blood.length ? `<div class="rules-blood${bloodNow ? " on" : ""}"><div class="rules-blood-h">${bloodNow ? "\u{1FA78} You\u2019re Bloodied: remember" : "While you\u2019re Bloodied"}</div>${blood.map((x) => `<div class="small"><b>${esc2(x.why.replace(/^[^:]*:\s*/, ""))}</b>: ${ruleText(x)}</div>`).join("")}</div>` : "";
     const fold2 = (id, title, n2, body) => n2 ? `<details class="sv-fold rules-fold" data-fold="rules:${id}"${lsGet("fold:rules:" + id, false) ? " open" : ""}><summary><span class="ft-ar" aria-hidden="true">\u25B8</span> ${title} <span class="muted small">(${n2})</span></summary>${body}</details>` : "";
     const nowN = (bloodNow ? blood.length : 0) + mineNow.length;
@@ -19066,8 +19121,9 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const whenHtml = fold2("when", "When something happens", whenN, `${bloodNow ? "" : bloodHtml}${mineWhen.length ? `<ul class="rules-ok">${mineWhen.map(mineLi).join("")}</ul>` : ""}`);
     const allN = mineAll.length + applied.length;
     const allHtml = fold2("always", "All the time", allN, `${mineAll.length ? `<div class="small muted">Your set-ups:</div><ul class="rules-ok">${mineAll.map(mineLi).join("")}</ul>` : ""}${applied.length ? `<div class="small muted">In your numbers:</div><ul class="rules-ok">${applied.join("")}</ul>` : ""}`);
+    const remHtml = fold2("rem", `${ico("fa:bell")} Reminders`, remRows.length, `<ul class="rules-ok rules-rem">${remRows.join("")}</ul>`);
     return `<div class="card" id="rulesCard"><h3>Rules from your features</h3>
-    ${nowHtml}${chkHtml}${revHtml}${whenHtml}${allHtml}
+    ${nowHtml}${chkHtml}${revHtml}${whenHtml}${remHtml}${allHtml}
     ${unHtml}
   </div>`;
   }
@@ -19721,7 +19777,8 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const base = Math.max(+(m[2] || -99), D.mods?.[ab3[m[1]]] ?? 0), f = { twice: 2, "three times": 3, half: 0.5 }[k[1].toLowerCase()];
       extra = ` <b>(${k[1].toLowerCase()} that amount: ${Math.floor(base * f)} now)</b>`;
     }
-    return `${x.ctx ? `<span class="muted">${now3(x.ctx)}</span> ` : ""}${now3(x.s ?? x.note ?? "")}${extra}`;
+    const ctx = /\bcan(?:not|['’]t) (?:take|choose|select|pick)\b[^.]*\bmore than once\b/i.test(x.ctx || "") ? "" : x.ctx;
+    return `${ctx ? `<span class="muted">${now3(ctx)}</span> ` : ""}${now3(x.s ?? x.note ?? "")}${extra}`;
   }
   var REVIEW_TAG = '<span class="rev-tag" title="The sheet\u2019s own reading: check it against the feature">NOT CHECKED YET</span>';
   async function inspOn(auto, lead2) {
@@ -22604,6 +22661,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     return lines.length ? ask("Mode ended", lines.join(""), [{ label: "OK", value: null, kind: "primary" }]) : null;
   };
   async function modeToggle(key2) {
+    if (actionPrefs(CL()).modes[key2]?.options?.length) return modeOptToggle(key2);
     const c = CL(), m = actionPrefs(c).modes[key2] || {}, on = (c.play?.activeModes || []).includes(key2), label = m.label || key2;
     if (on) {
       const af = modesAfter(toggleMode(c, key2).character, [key2]);
@@ -22611,7 +22669,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       toast(`\u26A1 ${esc2(label)} off`);
       return showAfter(af);
     }
-    const row = actRow(key2), fromText = row?.text ? suggestMode(row.text, { columns: D.columns }).effects.filter((e) => e.value === "die" && !modeEffects(m).some((x) => x.stat === e.stat)) : [];
+    const row = actRow(key2), fromText = m.text || row?.text ? suggestMode(m.text || row.text, { columns: D.columns }).effects.filter((e) => e.value === "die" && !modeEffects(m).some((x) => x.stat === e.stat)) : [];
     let mode = m;
     if (fromText.length) {
       mode = { ...m, effects: [...m.effects || [], ...fromText.map(({ why, ...x }) => x)] };
@@ -22675,6 +22733,97 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       return;
     }
     toast(`\u26A1 ${esc2(label)} on${what ? `: ${esc2(what)}` : ""}${u === "turn" ? " until your next turn" : u === "battle" ? " until the battle ends" : ""}${!what && mode.notes ? ` \xB7 ${esc2(mode.notes)}` : ""}`, values ? "alert" : "");
+  }
+  var optKey = (key2, name) => `${key2}#opt:${fold(name).trim().replace(/[^a-z0-9]+/g, "-")}`;
+  function optDraft(r, o) {
+    const sg2 = suggestMode(o.text, { columns: D.columns }), effects = sg2.effects.map(({ why, ...x }) => x);
+    return { label: o.name, text: o.text, parent: r.key, ...r.tracker ? { spend: r.tracker.key } : {}, ...effects.length ? { effects, duration: sg2.duration || "turn" } : { instant: true } };
+  }
+  var optDieOf = (r) => (r?.effects || []).find((x) => x.dice && /^(?:|extra)$/.test(x.type || ""))?.dice || (r?.effects || []).find((x) => x.dice)?.dice || "";
+  function optSays(r, om) {
+    const ctx = { mods: D.mods, pb: D.pb }, bits = [];
+    if (om.spend) {
+      const t2 = D.trackers.find((x) => x.key === om.spend);
+      if (t2) bits.push(`spends 1 ${trackerName(t2.label)}`);
+    }
+    const die = optDieOf(r);
+    if (/\broll|rolled\b/i.test(om.text || "") || modeEffects(om).some((e) => isModeDie(e.value))) bits.push(`asks for your roll${die ? ` (${die})` : ""}`);
+    if (!om.instant) {
+      const w = modeNowText({ ...om, effects: modeEffects(om).map((e) => isModeDie(e.value) ? { ...e, value: 9999 } : e) }, {}, ctx).replace(/\+9999\b/g, "+ your roll");
+      bits.push(`${w || "on"}${om.duration === "turn" ? " until the start of your next turn" : om.duration === "battle" ? " until the battle ends" : ""}`);
+    } else bits.push("then shows its words with your number");
+    const t = bits.join(" \xB7 ");
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+  async function modeOptionsDialog(r, opts) {
+    const drafts = opts.map((o) => optDraft(r, o));
+    const v = await ask(
+      `\u26A1 ${r.name}: options`,
+      `<p class="small">Each box in its description becomes an option on this line. Check what the sheet read, untick any you don't want.</p>
+    <div class="mo-list">${drafts.map((d, i) => `<label class="mo-opt"><input type="checkbox" data-mo="${i}" checked><span><b>${esc2(d.label)}</b><br><span class="small">${esc2(optSays(r, d))}</span>${d.instant ? "" : `<br><label class="small">It lasts <select data-modur="${i}">${[["turn", "Until the start of my next turn"], ["battle", "Until the battle ends"], ["", "Until I switch it off"]].map(([k, l]) => `<option value="${k}" ${k === (d.duration || "") ? "selected" : ""}>${l}</option>`).join("")}</select></label>`}</span></label>`).join("")}</div>`,
+      [{ label: "Cancel", value: null }, { label: "Save options", value: "save", kind: "primary" }],
+      { check: () => document.querySelectorAll("#dlgBody [data-mo]:checked").length ? "" : "Tick at least one option" }
+    );
+    if (v !== "save") return;
+    const keep = drafts.map((d, i) => ({ d, i })).filter(({ i }) => document.querySelector(`#dlgBody [data-mo="${i}"]`)?.checked);
+    let c = CL();
+    const old = actionPrefs(c).modes[r.key]?.options || [];
+    for (const k of old) c = setMode(c, k, null).character;
+    const keys = [];
+    for (const { d, i } of keep) {
+      const du = document.querySelector(`#dlgBody [data-modur="${i}"]`);
+      const m = du ? { ...d, ...du.value ? { duration: du.value } : {} } : d;
+      if (du && !du.value) delete m.duration;
+      const k = optKey(r.key, d.label);
+      keys.push(k);
+      c = setMode(c, k, m).character;
+    }
+    c = setMode(c, r.key, { label: r.name, options: keys, ...r.tracker ? { spend: r.tracker.key } : {} }).character;
+    await apply({ character: c, events: [] });
+    toast(`\u26A1 ${esc2(r.name)}: ${keys.length} options. Tap \u26A1 on its line to use one.`, "ok done");
+  }
+  async function modeOptToggle(key2) {
+    const c = CL(), prefs = actionPrefs(c), m = prefs.modes[key2], r = actRow(key2), label = m.label || r?.name || key2;
+    const opts = m.options.filter((k) => prefs.modes[k]);
+    const on = opts.filter((k) => (c.play?.activeModes || []).includes(k));
+    if (on.length) {
+      for (const k of on) await modeToggle(k);
+      return;
+    }
+    if (inBattle() && c.play?.turn?.[`opt:${key2}`]) {
+      const go = await ask(`\u26A1 ${label}`, `<p>You've used ${esc2(label)} this turn. Its rules allow one per turn.</p>`, [{ label: "Cancel", value: null }, { label: "Use one anyway", value: "go" }]);
+      if (go !== "go") return;
+    }
+    const pick = await ask(
+      `\u26A1 ${label}`,
+      `<p>Which one?</p><div class="mo-list">${opts.map((k) => `<div class="small mo-says"><b>${esc2(prefs.modes[k].label)}</b>: ${esc2(optSays(r, prefs.modes[k]))}</div>`).join("")}</div>`,
+      [{ label: "Cancel", value: null }, ...opts.map((k) => ({ label: prefs.modes[k].label, value: k, kind: "primary" }))]
+    );
+    if (!pick) return;
+    const om = prefs.modes[pick];
+    let done = false;
+    if (om.instant) done = await optInstant(pick, om, r);
+    else {
+      await modeToggle(pick);
+      done = (CL().play?.activeModes || []).includes(pick);
+    }
+    if (done && inBattle()) await setTurn({ [`opt:${key2}`]: true });
+  }
+  async function optInstant(key2, om, r) {
+    const t = om.spend ? D.trackers.find((x) => x.key === om.spend) : null;
+    if (t && t.left < 1) {
+      const go = await ask(`\u26A1 ${om.label}`, `<p><b>No ${esc2(t.label)} left</b> (0/${t.max}).</p><p class="small muted">It uses one. Use it anyway, for example if your DM says so?</p>`, [{ label: "Cancel", value: null }, { label: "Use it anyway", value: "go" }]);
+      if (go !== "go") return false;
+    }
+    const die = optDieOf(r), rolls = /\broll|rolled\b/i.test(om.text || "");
+    const n2 = rolls ? await askRolled(`\u26A1 ${om.label}`, `Roll ${(() => {
+      const dn = dieNames(r?.text || "")[0];
+      return dn ? `your ${dn.replace(/\b\w/g, (x) => x.toUpperCase())} die` : "your die";
+    })()}${die ? ` (${die})` : ""}.`, die) : null;
+    if (rolls && n2 == null) return false;
+    if (t && t.left > 0) await apply(useTracker(CL(), LB(), t.key, 1));
+    await ask(`\u26A1 ${om.label}${n2 != null ? `: ${n2}` : ""}`, `${n2 != null ? `<p><b>You rolled ${n2}.</b>${t ? ` <span class="small muted">1 ${esc2(trackerName(t.label))} spent (${Math.max(0, t.left - 1)}/${t.max} left).</span>` : ""}</p>` : ""}${String(om.text || "").split(/\n+/).map((x) => `<p>${esc2(x)}</p>`).join("")}`, [{ label: "OK", value: null, kind: "primary" }]);
+    return true;
   }
   function modeRowHtml(kind, st = "", val = "", why = "", only = "") {
     const i0 = String(st).indexOf(":"), k = i0 < 0 ? String(st) : String(st).slice(0, i0), arg = i0 < 0 ? void 0 : String(st).slice(i0 + 1);
@@ -22909,7 +23058,10 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     ${r.range || hasHit || hasEff ? `<div class="acard-stats">${r.range ? stat("Range", esc2(r.kind === "spell" ? rangeShort(r.range) : r.range) + areaHtml(r.area)) : ""}${hasHit ? stat("Hit / DC", x.hit) : ""}${hasEff ? stat("Effect", x.eff) : ""}</div>` : ""}
     <div class="acard-btns c-btn">${x.btns}</div></div>`;
   }
-  var actRow = (key2) => (state.actRows && state.actRows.length ? state.actRows : actionRows(CL(), LB(), D)).find((r) => r.key === key2);
+  var actRow = (key2) => {
+    const rows = state.actRows && state.actRows.length ? state.actRows : actionRows(CL(), LB(), D);
+    return rows.find((r) => r.key === key2) || (String(key2).includes("#opt:") ? rows.find((r) => r.key === String(key2).split("#opt:")[0]) : void 0);
+  };
   function rollEffect(r, i) {
     const e = r.effects[i];
     if (!e || !e.dice) return;
@@ -24642,8 +24794,18 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       }
       case "aModeSetup": {
         const r = (state.actRows && state.actRows.length ? state.actRows : actionRows(CL(), LB(), D)).find((x) => x.key === el.dataset.key);
-        if (r) return actionEdit(r, { mode: true });
-        return;
+        if (!r) return;
+        const opts = textOptions(r.text), cur = actionPrefs(CL()).modes[r.key];
+        if (opts.length && !el.dataset.one) {
+          const v = await ask(
+            `\u26A1 ${r.name}`,
+            `<p>Its description lists <b>${opts.length} options</b> to pick one from: ${opts.map((o) => esc2(o.name)).join(", ")}.</p><p class="small muted">Options on one line: tap \u26A1 and pick which one, then it spends the use and asks for your roll.</p>`,
+            [{ label: "Cancel", value: null }, { label: "One mode", value: "one" }, { label: cur?.options ? "Change the options" : `Set up the ${opts.length} options`, value: "opts", kind: "primary" }]
+          );
+          if (v === "opts") return modeOptionsDialog(r, opts);
+          if (v !== "one") return;
+        }
+        return actionEdit(r, { mode: true });
       }
       case "spEdit":
         return spellEditDialog(+el.dataset.i);
@@ -32871,7 +33033,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     console.error(err);
     document.body.insertAdjacentHTML("beforeend", `<div class="banner bad" style="margin:10px">The sheet could not start${window.__elarunBoot?.build ? ` (v${window.__elarunBoot.build})` : ""}: ${esc2(err.message)}</div>`);
   });
-  window.__sheet = { state, derive: () => D, render: () => render(), apply: (x, o) => apply(x, o), unchecked: () => fxUnchecked(), allKeys: () => fxAllKeys(), readings: (k) => fxReadings(k) };
+  window.__sheet = { state, derive: () => D, render: () => render(), apply: (x, o) => apply(x, o), unchecked: () => fxUnchecked(), allKeys: () => fxAllKeys(), readings: (k) => fxReadings(k), actRows: () => actRowsFor(), prefs: () => actionPrefs(CL()) };
   (() => {
     let x0 = null, y0 = null, dx = 0, dy = 0, pg = null, way = null, canDown = false;
     document.addEventListener("touchstart", (e) => {
@@ -33006,7 +33168,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 257;
+  var BUILD = 259;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

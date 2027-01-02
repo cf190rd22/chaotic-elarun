@@ -8874,6 +8874,10 @@ ${it.text || ""}`)])];
     ["initiative", "Initiative"],
     ["speed", "Speed"],
     ["speedMul", "Speed multiplied (2 = doubled)"],
+    ["flySpeed", "Fly Speed"],
+    ["swimSpeed", "Swim Speed"],
+    ["climbSpeed", "Climb Speed"],
+    ["burrowSpeed", "Burrow Speed"],
     ["hpMax", "Hit Point maximum"],
     ["tempHp", "Temporary HP when it comes on"],
     ["allSaves", "All saving throws"],
@@ -8921,7 +8925,9 @@ ${it.text || ""}`)])];
     if (m[2]) n2 *= +m[2];
     return m[1] === "-" ? -n2 : n2;
   }
-  var valueOk = (v) => isModeDie(v) || isModeRef(v) || !!+v;
+  var isSpeedRef = (v) => /^\s*(?:spd|speed|your speed)\s*$/i.test(String(v ?? ""));
+  var OTHER_SPEED = { flySpeed: "Fly", swimSpeed: "Swim", climbSpeed: "Climb", burrowSpeed: "Burrow" };
+  var valueOk = (v) => isModeDie(v) || isModeRef(v) || isSpeedRef(v) || !!+v;
   function modeEffects(m) {
     if (!m) return [];
     const out = LEGACY_F.filter((f) => m[f] && valueOk(m[f])).map((f) => ({ id: f, stat: f, value: m[f] }));
@@ -8937,7 +8943,19 @@ ${it.text || ""}`)])];
       const m = p.modes[k];
       if (!m) continue;
       const got = c.play?.modeValues?.[k] || {};
-      for (const e of modeEffects(m)) addEffect(out, e, effNow(e, got, ctx));
+      for (const e of modeEffects(m)) {
+        const kind = OTHER_SPEED[e.stat];
+        if (kind) {
+          const v = isSpeedRef(e.value) ? { mult: 1 } : { ft: effNow(e, got, ctx) };
+          const had = out.modeSpeeds?.[kind];
+          if (v.mult || v.ft > 0) {
+            out.modeSpeeds = out.modeSpeeds || {};
+            if (!had || v.mult && !had.mult || (v.ft || 0) > (had.ft || 0)) out.modeSpeeds[kind] = { ...v, why: m.label || k };
+          }
+          continue;
+        }
+        addEffect(out, e, effNow(e, got, ctx));
+      }
     }
     return out;
   }
@@ -9012,6 +9030,11 @@ ${it.text || ""}`)])];
       return a ? `${a}${s === "save" ? " saves" : s === "check" ? " checks" : s === "passive" ? " passive" : s === "saveDc" ? " save DC" : ""}` : { ac: "AC", attack: "Attack", spellAttack: "Spell attack", damage: "Damage", saveDc: "Save DC", initiative: "Init", speed: "Speed", hpMax: "Max HP", allSaves: "Saves", conc: "Concentration", tempHp: "Temp HP" }[s] || s;
     };
     const nums = modeEffects(m).map((e) => {
+      if (OTHER_SPEED[e.stat]) {
+        if (isSpeedRef(e.value)) return `${OTHER_SPEED[e.stat]} Speed = your Speed`;
+        const f = effNow(e, got, ctx);
+        return f > 0 ? `${OTHER_SPEED[e.stat]} Speed ${f} ft.` : "";
+      }
       const n2 = effNow(e, got, ctx);
       if (e.stat === "speedMul") return n2 > 1 ? `Speed \xD7${n2}` : "";
       return n2 ? `${lab(e.stat)} ${n2 > 0 ? "+" : ""}${n2}${e.only ? ` (${e.only} only)` : ""}` : "";
@@ -9677,6 +9700,7 @@ ${cleanName(f.name)}: ${p.text}`;
       else if (m = /\+(\d+) bonus to (?:your |its |the target's )?(?:AC|Armor Class)/i.exec(s)) eff("ac", +m[1], s);
       else if (/(?:add|adds) the number (?:you )?roll(?:ed)?(?: on [^.]*?die)? to your (?:AC|Armor Class)|bonus to (?:your )?(?:AC|Armor Class) equal to the number (?:you )?roll/i.test(s)) eff("ac", "die", s);
       if (m = /Speed increases by (\d+) feet/i.exec(s)) eff("speed", +m[1], s);
+      if (m = /\b(?:you )?(?:have|gain) an? (Fly|Swim|Climb|Burrow) Speed (?:equal to your (?:walking )?Speed|of (\d+) feet)/i.exec(s)) eff(`${m[1].toLowerCase()}Speed`, m[2] ? +m[2] : "SPD", s);
       if (/Speed (?:is doubled|doubles)|\bdoubles? (?:your|its|their|the target's) (?:walking )?Speed/i.test(s)) eff("speedMul", 2, s);
       if (m = /spell save DC of your (\w+) spells increases by (\d+)/i.exec(s)) eff("saveDc:" + m[1], +m[2], s);
       else if ((m = /spell save DC[^.]*?increases by (\d+)/i.exec(s)) || (m = /\+(\d+) bonus to (?:your )?spell save DC/i.exec(s))) eff("saveDc", +m[1], s);
@@ -10706,6 +10730,7 @@ ${l}`;
     for (const [k, v] of Object.entries(b)) {
       if (v && typeof v === "object") out[k] = mergeAdjust(out[k] || {}, v);
       else if (k === "speedMul") out[k] = Math.max(+out[k] || 1, +v || 1);
+      else if (k === "why") out[k] = v;
       else out[k] = (+out[k] || 0) + (+v || 0);
     }
     return out;
@@ -10960,7 +10985,14 @@ ${l}`;
       hpLevels,
       hpCheck,
       hpFeat: rnAll.hp,
-      otherSpeeds: Object.entries(rnAll.speeds).map(([kind, v]) => ({ kind, ft: v.ft || speed * (v.mult || 1), why: v.why })),
+      otherSpeeds: (() => {
+        const m = new Map(Object.entries(rnAll.speeds).map(([kind, v]) => [kind, { kind, ft: v.ft || speed * (v.mult || 1), why: v.why }]));
+        for (const [kind, v] of Object.entries(adj.modeSpeeds || {})) {
+          const ft = v.mult ? speed * v.mult : +v.ft || 0;
+          if (ft > (m.get(kind)?.ft || 0)) m.set(kind, { kind, ft, why: v.why || "Mode", mode: true });
+        }
+        return [...m.values()];
+      })(),
       speedFeat: rnGear.speed,
       critOn: rnAll.critOn,
       critWhy: rnAll.critWhy,
@@ -22802,7 +22834,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     <div class="mo-f"><span>Roll</span><div class="row wrap"><select class="mo-roll"><option value="" ${rollSel === "" ? "selected" : ""}>No roll</option>${die ? `<option value="die" ${rollSel === "die" ? "selected" : ""}>Its die: ${esc2(die)}${dn ? ` (${esc2(dn.replace(/\b\w/g, (x) => x.toUpperCase()))})` : ""}</option>` : ""}<option value="custom" ${rollSel === "custom" ? "selected" : ""}>Other dice</option></select><input class="mo-dice" value="${rollSel === "custom" ? esc2(rollV) : ""}" placeholder="e.g. 2d6" ${rollSel === "custom" ? "" : "hidden"} aria-label="Dice"></div></div>
     <label class="mo-f"><span>Lasts</span><select class="mo-dur">${[["once", "Once: nothing stays on"], ["turn", "Until the start of my next turn"], ["battle", "Until the battle ends"], ["", "Until I switch it off"]].map(([k, l]) => `<option value="${k}" ${k === dur ? "selected" : ""}>${l}</option>`).join("")}</select></label>
     <div class="mo-last" ${dur === "once" ? "hidden" : ""}>
-      <div class="mo-f"><span>While it\u2019s on, it changes</span><div class="mo-nums">${rows}</div><div class="row wrap"><button type="button" class="sm" data-mo-add="num">\uFF0B A number</button><button type="button" class="sm" data-mo-add="ad">\uFF0B Advantage or Disadvantage</button></div><div class="small muted">Type <b>die</b> as the number for what you roll (AC + die).</div></div>
+      <div class="mo-f"><span>While it\u2019s on, it changes</span><div class="mo-nums">${rows}</div><div class="row wrap"><button type="button" class="sm" data-mo-add="num">\uFF0B A number</button><button type="button" class="sm" data-mo-add="ad">\uFF0B Advantage or Disadvantage</button></div><div class="small muted">Type <b>die</b> as the number for what you roll (AC + die). For a Fly, Swim, Climb or Burrow Speed, type the feet, or <b>SPD</b> for equal to your Speed.</div></div>
       <label class="mo-f"><span>Remind me at the start of my turn</span><input class="mo-rt" value="${esc2(m.remind?.turn || "")}" placeholder="optional"></label>
       <label class="mo-f"><span>Remind me at the end of my turn</span><input class="mo-rte" value="${esc2(m.remind?.turnEnd || "")}" placeholder="optional"></label>
     </div>
@@ -22989,7 +23021,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
       const v = r.querySelector(".me-val").value.trim();
       const only = (r.querySelector(".me-only input")?.value || "").trim();
       if (r.dataset.me === "num") {
-        const n2 = isModeDie(v) ? v.toLowerCase() : isModeRef(v) ? v.toUpperCase().replace(/\s+/g, " ").replace(/\(?MIN(?:IMUM)?\s*(?:OF\s*)?/, "min ").replace(/\)/, "").trim() : +v || 0;
+        const n2 = isSpeedRef(v) ? "SPD" : isModeDie(v) ? v.toLowerCase() : isModeRef(v) ? v.toUpperCase().replace(/\s+/g, " ").replace(/\(?MIN(?:IMUM)?\s*(?:OF\s*)?/, "min ").replace(/\)/, "").trim() : +v || 0;
         if (n2) effects.push({ stat: st, value: n2, ...only ? { only } : {} });
       } else {
         adv.push({ target: st, x: v === "dis" ? "dis" : "adv", ...only ? { only } : {} });
@@ -23355,7 +23387,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         <div id="aeNums">${modeEffects(m).map((e) => modeRowHtml("num", e.stat, e.value, "", e.only)).join("")}</div>
         <button type="button" class="sm" data-me-add="num">+ Add a number</button>
         <p class="small muted">A number (<b>+2</b>, <b>-1</b>); an ability modifier or Proficiency Bonus (<b>INT</b>, <b>INT min 1</b>, <b>PB</b>), worked out from your sheet; or a die rolled as it comes on (<b>1d8</b>).</p>
-        <datalist id="meVals">${["+1", "+2", "+5", "STR", "DEX", "CON", "INT", "WIS", "CHA", "INT min 1", "PB", "1d4", "1d6", "1d8", "1d10"].map((x) => `<option value="${x}">`).join("")}</datalist></section>
+        <datalist id="meVals">${["+1", "+2", "+5", "STR", "DEX", "CON", "INT", "WIS", "CHA", "INT min 1", "PB", "1d4", "1d6", "1d8", "1d10", "SPD", "30", "60"].map((x) => `<option value="${x}">`).join("")}</datalist></section>
       <section class="me-sec"><h4>Advantage / Disadvantage</h4>
         <div id="aeAds">${(m.adv || []).map((x) => modeRowHtml("ad", x.target, x.x, "", x.only)).join("")}</div>
         <button type="button" class="sm" data-me-add="ad">+ Add Advantage or Disadvantage</button>
@@ -33299,7 +33331,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 260;
+  var BUILD = 261;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

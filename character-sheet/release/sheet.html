@@ -3974,6 +3974,8 @@ details.sv-n .sv-pin { margin: 2px 0 6px 30px; }
 .ly-found { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .ly-found .ly-chip { min-height: 44px; }
 .hd-card .track { margin: 4px 0; }
+/* A checked feature's Set up effects, among the panel's buttons */
+.fx-setup-btn { border: 1.5px solid #a855f7 !important; color: #c4a1ff; min-height: 44px; }
 
 </style>
 <script>
@@ -7598,7 +7600,10 @@ ${it.text || ""}`)])];
   function potionHealing(lib, it) {
     const r = resolveItem(lib, equipmentTables(lib), it);
     const m = /regains? (\d+d\d+(?:\s*\+\s*\d+)?) Hit Points/i.exec(r.text || "");
-    return m ? m[1].replace(/\s+/g, "") : null;
+    if (m) return m[1].replace(/\s+/g, "");
+    const e = it.custom ? null : it.entry ? lib.find("item", it.entry) : lib.find("item", it.name);
+    const f = Object.entries(e?.fields || {}).find(([k, v]) => /^(hp|hit points?) regained$|^healing$/i.test(k.trim()) && /^\s*\d+d\d+(\s*\+\s*\d+)?\s*$/.test(String(v)));
+    return f ? String(f[1]).replace(/\s+/g, "") : null;
   }
   var wordsRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   function singulars(n2) {
@@ -18051,6 +18056,7 @@ ${v.join(", ")}`).join("\n\n");
   var descCtx = () => ({ prof: D.pb, mods: Object.fromEntries(ABILITIES.map((ab3) => [ABILITY_NAMES[ab3], D.mods[ab3]])) });
   var ovChip = (k, v, cls = "") => v === "" || v == null ? "" : `<div class="ov-chip ${cls}"><span class="k">${k}</span><span class="v">${v}</span></div>`;
   function ovHtml(x) {
+    const fxb = /^<!--fxbtn-->/.test(x.review || "") ? x.review : "";
     const desc = x.desc ? x.descFold ? `<details class="ov-desc" open><summary><span class="grow">Description</span><button type="button" class="ov-all" data-act="ovFoldAll" aria-label="Fold or unfold every section">\u229F All</button></summary><div class="feat-desc">${x.desc}</div></details>` : `<div class="feat-desc">${x.desc}</div>` : "";
     return `<div class="ov-lab">${esc2(x.label)}</div>
     <div class="ov-name"><span>${esc2(x.name)}</span>${x.icons || ""}</div>
@@ -18061,9 +18067,9 @@ ${v.join(", ")}`).join("\n\n");
     ${x.use || ""}
     ${x.tag ? `<div class="ov-tagline"><span class="ov-tag">${esc2(x.tag)}</span>${x.src ? `<span class="ov-src">${esc2(x.src)}</span>` : ""}<span class="grow"></span>${x.desc && x.descFold ? '<button type="button" class="ov-fold" data-act="ovFoldDesc" aria-label="Fold the description">\u229F</button>' : ""}</div>` : ""}
     ${x.notesKey ? notesBox(x.notesKey) : ""}
-    ${desc}${x.extra || ""}${x.review || ""}
+    ${desc}${x.extra || ""}${/^<!--fxbtn-->/.test(x.review || "") ? "" : x.review || ""}
     ${x.pins ? `<div class="ov-btns ov-pins">${x.pins}</div>` : ""}
-    ${x.notesKey && !/^lib:/.test(x.notesKey) || x.buttons ? `<div class="ov-foot">${x.notesKey && !/^lib:/.test(x.notesKey) ? remindBlock(x.name) : ""}${x.buttons ? `<div class="ov-btns">${x.buttons}</div>` : ""}</div>` : ""}`;
+    ${x.notesKey && !/^lib:/.test(x.notesKey) || x.buttons || fxb ? `<div class="ov-foot">${x.notesKey && !/^lib:/.test(x.notesKey) ? remindBlock(x.name) : ""}${x.buttons || fxb ? `<div class="ov-btns">${x.buttons || ""}${fxb}</div>` : ""}</div>` : ""}`;
   }
   var inBattle = () => !!CL()?.play?.battle;
   var ECO_K = ["action", "bonus", "reaction"];
@@ -19207,6 +19213,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   function fxReviewHtml(key2) {
     if (!key2) return "";
     const c = CL(), sure = !c.reviewed?.[key2] && fxSure(key2), done = !!c.reviewed?.[key2] || sure, mine = fxRows(c).filter((r) => r.src === key2), none = !!c.fx?.[key2]?.none;
+    if (done && !sure && !mine.length) return `<!--fxbtn--><button class="fx-setup-btn" data-act="fxSetup" data-k="${esc2(key2)}" title="Checked. Set up what it should do on the sheet">\u270E Set up effects</button><!--/fxbtn-->`;
     const rd = mine.length || none ? [] : fxReadings(key2);
     const list = mine.length ? mine.map((r) => `<li>${esc2(fxText(r))}${howPill(ownHow(r))}</li>`).join("") : none ? "<li>Nothing: you said it doesn\u2019t change anything on the sheet.</li>" : rd.length ? rd.map((x) => `<li${x.flag ? ' class="fx-flag"' : ""}>${x.flag ? `<span class="tag chk">Check</span> ${esc2(x.t)} <button class="sm" data-act="${x.flag === "act" ? "ftToActions" : "tAddFor"}" data-name="${esc2(x.name)}">${x.flag === "act" ? "\uFF0B Add to Actions" : "\uFF0B Add a tracker"}</button>` : x.un ? `<span class="tag">Not applied</span> ${esc2(x.t)}${x.guess ? `<div class="small muted">Sheet\u2019s reading: ${esc2(x.guess)}</div>` : ""}` : `${esc2(x.t)}${x.review && done ? ` ${REVIEW_TAG}` : ""}${howPill(x.how)}`}</li>`).join("") : '<li class="muted">Nothing yet: the sheet doesn\u2019t apply anything from it. If it should change something, set up its effects; if nothing needs changing, tick it.</li>';
     return `<div class="fx-rev${done ? " done" : ""}" data-fxk="${esc2(key2)}">
@@ -32956,7 +32963,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 253;
+  var BUILD = 254;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

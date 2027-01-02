@@ -3976,3 +3976,10 @@ details.sv-n .sv-pin { margin: 2px 0 6px 30px; }
 .mo-opt input[type="checkbox"] { margin-top: 3px; width: 20px; height: 20px; }
 .mo-says { padding: 2px 0; }
 .mo-opt select { max-width: 100%; padding-right: 28px; }
+.mo-card { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--line, #2a3342); border-radius: 10px; }
+.mo-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mo-f { display: flex; flex-direction: column; gap: 4px; }
+.mo-f > span { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted, #94a3b8); }
+.mo-f input, .mo-f select, .mo-f textarea { min-height: 40px; max-width: 100%; }
+.mo-last { display: flex; flex-direction: column; gap: 8px; padding-left: 10px; border-left: 2px solid var(--line, #2a3342); }
+.mo-kind { padding: 8px 10px; border: 1px solid var(--line, #2a3342); border-radius: 8px; }

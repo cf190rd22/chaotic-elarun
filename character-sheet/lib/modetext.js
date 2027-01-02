@@ -106,7 +106,9 @@ export function suggestMode(text, { columns = {} } = {}) {
     [{ name, text }] from the lines after that sentence that start "Name. ...". Fewer than two: none. */
 export function textOptions(text) {
   const lines = String(text || '').split(/\n+/).map((s) => s.trim()).filter(Boolean);
-  const at = lines.findIndex((l) => /\b(?:one of the following|choose one of|following (?:\w+ ){0,3}options)\b/i.test(l));
+  // The last line that opens the list: "one of the following …", "one of the options below", "Here are the … options:".
+  let at = -1;
+  lines.forEach((l, i) => { if (/\b(?:one of the following|one of the options below|choose one of|following (?:\w+ ){0,3}options)\b|\boptions?:\s*$/i.test(l)) at = i; });
   if (at < 0) return [];
   const out = [];
   for (const l of lines.slice(at + 1)) {

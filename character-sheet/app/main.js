@@ -4471,7 +4471,7 @@ async function modeToggle(key) {
   const what = A.modeNowText(mode, values || {}, ctx), u = until ?? mode.duration ?? '';
   // On, but nothing changes: say so plainly, rather than look as if it did nothing.
   const cur = A.actionPrefs(CL()).modes[key] || mode;
-  if (!what && !A.modeEffects(cur).length && !(cur.adv || []).length && !(cur.resist || []).length && !cur.notes && !cur.onInsp && !cur.spend && !cur.after && !(cur.unequip || []).length && !(cur.equip || []).length && !(cur.shows || []).length) {
+  if (!cur.parent && !what && !A.modeEffects(cur).length && !(cur.adv || []).length && !(cur.resist || []).length && !cur.notes && !cur.onInsp && !cur.spend && !cur.after && !(cur.unequip || []).length && !(cur.equip || []).length && !(cur.shows || []).length) {
     toast(`⚡ ${esc(label)} is on, but it doesn't change any numbers yet. <button type="button" class="linkish" data-act="aModeSetup" data-key="${esc(key)}">Set what it changes</button>`, 'alert', 8000, true); return;
   }
   toast(`⚡ ${esc(label)} on${what ? `: ${esc(what)}` : ''}${u === 'turn' ? ' until your next turn' : u === 'battle' ? ' until the battle ends' : ''}${!what && mode.notes ? ` · ${esc(mode.notes)}` : ''}`, values ? 'alert' : '');
@@ -4480,42 +4480,111 @@ async function modeToggle(key) {
     kept as a mode of its own under the line's key ("f:blade-flourish#opt:defensive-flourish"), so it spends, rolls and
     lasts as any mode does. One that changes no number (Slashing Flourish) is done there and then: the use spent, the
     roll asked for, and its words shown with the number. */
-const optKey = (key, name) => `${key}#opt:${fold(name).trim().replace(/[^a-z0-9]+/g, '-')}`;
-function optDraft(r, o) {
-  const sg = suggestMode(o.text, { columns: D.columns }), effects = sg.effects.map(({ why, ...x }) => x);
-  return { label: o.name, text: o.text, parent: r.key, ...(r.tracker ? { spend: r.tracker.key } : {}), ...(effects.length ? { effects, duration: sg.duration || 'turn' } : { instant: true }) };
+const optKey = (key, name) => `${key}#opt:${fold(name).trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}`;
+/** An option read from its words: what it spends, rolls, changes, how long it lasts, what to remind you of, what to show. */
+function optDraft(r, o, shared = '') {
+  const sg = suggestMode(o.text, { columns: D.columns }), all = suggestMode(shared, { columns: D.columns });
+  const effects = sg.effects.map(({ why, ...x }) => x), adv = sg.adv.map(({ why, ...x }) => x);
+  const lasting = effects.length || adv.length || sg.duration || all.lasts || all.duration;
+  const hint = (w) => [...RM.hintsFrom(o.text), ...RM.hintsFrom(shared)].find((h) => h.when === w)?.full || '';
+  const remind = lasting ? Object.fromEntries([['turn', hint('turn')], ['turnEnd', hint('turnEnd')]].filter(([, t]) => t)) : {};
+  const rolls = /\broll(?:s|ed)?\b/i.test(o.text) || effects.some((e) => A.isModeDie(e.value));
+  return {
+    label: o.name, text: o.text, parent: r.key, ...(r.tracker ? { spend: r.tracker.key } : {}), roll: rolls ? 'die' : '', effects, adv,
+    ...(lasting ? { duration: sg.duration || (effects.length && !all.lasts ? 'turn' : '') } : { instant: true }),
+    ...(Object.keys(remind).length ? { remind } : {}),
+    show: !lasting || !(effects.length || adv.length) ? o.text : '',
+  };
 }
 const optDieOf = (r) => (r?.effects || []).find((x) => x.dice && /^(?:|extra)$/.test(x.type || ''))?.dice || (r?.effects || []).find((x) => x.dice)?.dice || '';
+const optRollOf = (r, om) => { const v = om.roll ?? (/\broll(?:s|ed)?\b/i.test(om.text || '') ? 'die' : ''); return v === 'die' ? (optDieOf(r) || '') : v; };
+const optShowOf = (om) => om.show ?? (om.instant ? om.text : '') ?? '';
 function optSays(r, om) {
   const ctx = { mods: D.mods, pb: D.pb }, bits = [];
-  if (om.spend) { const t = D.trackers.find((x) => x.key === om.spend); if (t) bits.push(`spends 1 ${trackerName(t.label)}`); }
-  const die = optDieOf(r);
-  if (/\broll|rolled\b/i.test(om.text || '') || A.modeEffects(om).some((e) => A.isModeDie(e.value))) bits.push(`asks for your roll${die ? ` (${die})` : ''}`);
-  if (!om.instant) { const w = A.modeNowText({ ...om, effects: A.modeEffects(om).map((e) => (A.isModeDie(e.value) ? { ...e, value: 9999 } : e)) }, {}, ctx).replace(/\+9999\b/g, '+ your roll'); bits.push(`${w || 'on'}${om.duration === 'turn' ? ' until the start of your next turn' : om.duration === 'battle' ? ' until the battle ends' : ''}`); }
-  else bits.push('then shows its words with your number');
+  if (om.spend) { const t = D.trackers.find((x) => x.key === om.spend); bits.push(`spends 1 ${t ? trackerName(t.label) : 'use'}`); }
+  const roll = optRollOf(r, om); if (roll || om.roll) bits.push(`asks for your roll${roll ? ` (${roll})` : ''}`);
+  if (!om.instant) {
+    const w = A.modeNowText({ ...om, effects: A.modeEffects(om).map((e) => (A.isModeDie(e.value) ? { ...e, value: 9999 } : e)) }, {}, ctx).replace(/\+9999\b/g, '+ your roll');
+    bits.push(`${w || 'stays on'}${om.duration === 'turn' ? ' until the start of your next turn' : om.duration === 'battle' ? ' until the battle ends' : ' until you switch it off'}`);
+    if (om.remind?.turn) bits.push('a reminder at the start of your turn');
+    if (om.remind?.turnEnd) bits.push('a reminder at the end of your turn');
+  }
+  if (optShowOf(om)) bits.push('shows its words');
   const t = bits.join(' · ');
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
+/** One option's card in the set-up: every part labelled, and every part can be changed. */
+function optCardHtml(r, m, i) {
+  const tks = (D.trackers || []).filter((t) => t.active !== false), die = optDieOf(r), dn = A.dieNames(r?.text || '')[0];
+  const rollV = m.roll == null ? (/\broll(?:s|ed)?\b/i.test(m.text || '') ? 'die' : '') : m.roll;
+  const rollSel = rollV === '' ? '' : rollV === 'die' ? 'die' : 'custom';
+  const dur = m.instant ? 'once' : (m.duration || '');
+  const rows = [...A.modeEffects(m).map((e) => modeRowHtml('num', e.stat, String(e.value ?? ''), '', e.only || '')), ...(m.adv || []).map((a) => modeRowHtml('ad', a.target, a.x, '', a.only || ''))].join('');
+  return `<div class="mo-card" data-oi="${i}">
+    <div class="mo-head"><b>Option ${i + 1}</b><button type="button" class="sm" data-mo-del>Remove</button></div>
+    <label class="mo-f"><span>Name</span><input class="mo-name" value="${esc(m.label || '')}" placeholder="e.g. Defensive Flourish"></label>
+    <label class="mo-f"><span>Spends</span><select class="mo-spend"><option value="">Nothing</option>${tks.map((t) => `<option value="${esc(t.key)}" ${t.key === m.spend ? 'selected' : ''}>1 ${esc(tkFull(t))}</option>`).join('')}</select></label>
+    <div class="mo-f"><span>Roll</span><div class="row wrap"><select class="mo-roll"><option value="" ${rollSel === '' ? 'selected' : ''}>No roll</option>${die ? `<option value="die" ${rollSel === 'die' ? 'selected' : ''}>Its die: ${esc(die)}${dn ? ` (${esc(dn.replace(/\b\w/g, (x) => x.toUpperCase()))})` : ''}</option>` : ''}<option value="custom" ${rollSel === 'custom' ? 'selected' : ''}>Other dice</option></select><input class="mo-dice" value="${rollSel === 'custom' ? esc(rollV) : ''}" placeholder="e.g. 2d6" ${rollSel === 'custom' ? '' : 'hidden'} aria-label="Dice"></div></div>
+    <label class="mo-f"><span>Lasts</span><select class="mo-dur">${[['once', 'Once: nothing stays on'], ['turn', 'Until the start of my next turn'], ['battle', 'Until the battle ends'], ['', 'Until I switch it off']].map(([k, l]) => `<option value="${k}" ${k === dur ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <div class="mo-last" ${dur === 'once' ? 'hidden' : ''}>
+      <div class="mo-f"><span>While it’s on, it changes</span><div class="mo-nums">${rows}</div><div class="row wrap"><button type="button" class="sm" data-mo-add="num">＋ A number</button><button type="button" class="sm" data-mo-add="ad">＋ Advantage or Disadvantage</button></div><div class="small muted">Type <b>die</b> as the number for what you roll (AC + die).</div></div>
+      <label class="mo-f"><span>Remind me at the start of my turn</span><input class="mo-rt" value="${esc(m.remind?.turn || '')}" placeholder="optional"></label>
+      <label class="mo-f"><span>Remind me at the end of my turn</span><input class="mo-rte" value="${esc(m.remind?.turnEnd || '')}" placeholder="optional"></label>
+    </div>
+    <label class="mo-f"><span>When used, show</span><textarea class="mo-show" rows="3" placeholder="optional: the words to show as you use it">${esc(optShowOf(m))}</textarea></label>
+  </div>`;
+}
+/** Set up options on one line: each option its own card. From the words at first; after that, from what you saved. */
 async function modeOptionsDialog(r, opts) {
-  const drafts = opts.map((o) => optDraft(r, o));
-  const v = await ask(`⚡ ${r.name}: options`, `<p class="small">Each box in its description becomes an option on this line. Check what the sheet read, untick any you don't want.</p>
-    <div class="mo-list">${drafts.map((d, i) => `<label class="mo-opt"><input type="checkbox" data-mo="${i}" checked><span><b>${esc(d.label)}</b><br><span class="small">${esc(optSays(r, d))}</span>${d.instant ? '' : `<br><label class="small">It lasts <select data-modur="${i}">${[['turn', 'Until the start of my next turn'], ['battle', 'Until the battle ends'], ['', 'Until I switch it off']].map(([k, l]) => `<option value="${k}" ${k === (d.duration || '') ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`}</span></label>`).join('')}</div>`,
+  const prefs = A.actionPrefs(CL()), cur = (prefs.modes[r.key]?.options || []).map((k) => prefs.modes[k]).filter(Boolean);
+  const shared = String(r.text || '').split('\n').filter((l) => !opts.some((o) => l.trim().startsWith(`${o.name}.`))).join('\n');
+  const drafts = cur.length ? cur : opts.length ? opts.map((o) => optDraft(r, o, shared)) : [{ label: '', parent: r.key, instant: true, roll: '', ...(r.tracker ? { spend: r.tracker.key } : {}) }];
+  const blank = () => optCardHtml(r, { label: '', parent: r.key, instant: true, roll: '', ...(r.tracker ? { spend: r.tracker.key } : {}) }, document.querySelectorAll('#dlgBody .mo-card').length);
+  const v = await ask(`⚡ ${r.name}: options`, `<p class="small">Each time you use it you pick one of these. ${cur.length ? 'Change anything, add or remove an option.' : 'Read from its words: check each part and change anything that’s wrong.'}</p>
+    <div class="mo-list">${drafts.map((d, i) => optCardHtml(r, d, i)).join('')}</div>
+    <button type="button" class="sm" data-mo-new>＋ Add an option</button>`,
     [{ label: 'Cancel', value: null }, { label: 'Save options', value: 'save', kind: 'primary' }],
-    { check: () => (document.querySelectorAll('#dlgBody [data-mo]:checked').length ? '' : 'Tick at least one option') });
+    {
+      onOpen: (el) => el.addEventListener('change', (e) => {
+        const card = e.target.closest('.mo-card'); if (!card) return;
+        if (e.target.classList.contains('mo-roll')) card.querySelector('.mo-dice').hidden = e.target.value !== 'custom';
+        if (e.target.classList.contains('mo-dur')) card.querySelector('.mo-last').hidden = e.target.value === 'once';
+        if (e.target.classList.contains('me-stat')) { const sub = e.target.parentElement.querySelector('.me-sub'), h = modeSubOptions(e.target.value, ''); sub.innerHTML = h; sub.hidden = !h; }
+      }),
+      onBody: (ev) => {
+        const card = ev.target.closest('.mo-card');
+        const add = ev.target.closest('[data-mo-add]'); if (add && card) card.querySelector('.mo-nums').insertAdjacentHTML('beforeend', add.dataset.moAdd === 'num' ? modeRowHtml('num', 'ac', '') : modeRowHtml('ad', 'save:STR', 'adv'));
+        const del = ev.target.closest('[data-me-del]'); if (del) del.closest('.me-row').remove();
+        if (ev.target.closest('[data-mo-del]') && card) { card.remove(); document.querySelectorAll('#dlgBody .mo-card').forEach((c, i) => { c.querySelector('.mo-head b').textContent = `Option ${i + 1}`; }); }
+        if (ev.target.closest('[data-mo-new]')) { document.querySelector('#dlgBody .mo-list').insertAdjacentHTML('beforeend', blank()); document.querySelector('#dlgBody .mo-card:last-child .mo-name')?.focus(); }
+      },
+      check: () => {
+        const cards = [...document.querySelectorAll('#dlgBody .mo-card')];
+        if (!cards.length) return 'Add at least one option';
+        const names = cards.map((c) => c.querySelector('.mo-name').value.trim());
+        const bad = names.findIndex((n) => !n); if (bad >= 0) return `Option ${bad + 1}: give it a name`;
+        const dup = names.findIndex((n, i) => names.findIndex((x) => fold(x) === fold(n)) !== i); if (dup >= 0) return `Two options are called ${names[dup]}`;
+        const cu = cards.findIndex((c) => c.querySelector('.mo-roll').value === 'custom' && !/^\s*\d*d\d+(\s*[+-]\s*\d+)?\s*$/i.test(c.querySelector('.mo-dice').value)); if (cu >= 0) return `Option ${cu + 1}: type its dice, like 2d6`;
+        return '';
+      },
+    });
   if (v !== 'save') return;
-  const keep = drafts.map((d, i) => ({ d, i })).filter(({ i }) => document.querySelector(`#dlgBody [data-mo="${i}"]`)?.checked);
+  const read = [...document.querySelectorAll('#dlgBody .mo-card')].map((card) => {
+    const q = (s) => card.querySelector(s), dur = q('.mo-dur').value, ro = q('.mo-roll').value;
+    const { effects, adv } = dur === 'once' ? { effects: [], adv: [] } : readModeRows(q('.mo-nums'));
+    const remind = dur === 'once' ? {} : Object.fromEntries([['turn', q('.mo-rt').value.trim()], ['turnEnd', q('.mo-rte').value.trim()]].filter(([, t]) => t));
+    const old = drafts[+card.dataset.oi] || {};
+    return { label: q('.mo-name').value.trim(), text: old.text || '', parent: r.key, ...(q('.mo-spend').value ? { spend: q('.mo-spend').value } : {}),
+      roll: ro === 'custom' ? q('.mo-dice').value.trim().toLowerCase() : ro, effects, adv,
+      ...(dur === 'once' ? { instant: true } : { ...(dur ? { duration: dur } : {}) }), ...(Object.keys(remind).length ? { remind } : {}), show: q('.mo-show').value.trim() };
+  });
   let c = CL();
-  const old = A.actionPrefs(c).modes[r.key]?.options || [];
-  for (const k of old) c = A.setMode(c, k, null).character;
+  for (const k of A.actionPrefs(c).modes[r.key]?.options || []) c = A.setMode(c, k, null).character;
   const keys = [];
-  for (const { d, i } of keep) {
-    const du = document.querySelector(`#dlgBody [data-modur="${i}"]`);
-    const m = du ? { ...d, ...(du.value ? { duration: du.value } : {}) } : d; if (du && !du.value) delete m.duration;
-    const k = optKey(r.key, d.label); keys.push(k); c = A.setMode(c, k, m).character;
-  }
-  c = A.setMode(c, r.key, { label: r.name, options: keys, ...(r.tracker ? { spend: r.tracker.key } : {}) }).character;
+  for (const m of read) { const k = optKey(r.key, m.label); keys.push(k); c = A.setMode(c, k, m).character; }
+  c = A.setMode(c, r.key, { label: r.name, options: keys }).character;
   await apply({ character: c, events: [] });
-  toast(`⚡ ${esc(r.name)}: ${keys.length} options. Tap ⚡ on its line to use one.`, 'ok done');
+  toast(`⚡ ${esc(r.name)}: ${keys.length} option${keys.length === 1 ? '' : 's'}. Tap ⚡ on its line to use one.`, 'ok done');
 }
 async function modeOptToggle(key) {
   const c = CL(), prefs = A.actionPrefs(c), m = prefs.modes[key], r = actRow(key), label = m.label || r?.name || key;
@@ -4532,7 +4601,10 @@ async function modeOptToggle(key) {
   const om = prefs.modes[pick];
   let done = false;
   if (om.instant) done = await optInstant(pick, om, r);
-  else { await modeToggle(pick); done = (CL().play?.activeModes || []).includes(pick); }
+  else {
+    await modeToggle(pick); done = (CL().play?.activeModes || []).includes(pick);
+    if (done && optShowOf(om)) await ask(`⚡ ${om.label} on`, String(optShowOf(om)).split(/\n+/).map((x) => `<p>${esc(x)}</p>`).join(''), [{ label: 'OK', value: null, kind: 'primary' }]);
+  }
   if (done && inBattle()) await setTurn({ [`opt:${key}`]: true });
 }
 /** An option that changes no number: spend the use, ask for the roll, show its words with the number. */
@@ -4542,11 +4614,13 @@ async function optInstant(key, om, r) {
     const go = await ask(`⚡ ${om.label}`, `<p><b>No ${esc(t.label)} left</b> (0/${t.max}).</p><p class="small muted">It uses one. Use it anyway, for example if your DM says so?</p>`, [{ label: 'Cancel', value: null }, { label: 'Use it anyway', value: 'go' }]);
     if (go !== 'go') return false;
   }
-  const die = optDieOf(r), rolls = /\broll|rolled\b/i.test(om.text || '');
-  const n = rolls ? await askRolled(`⚡ ${om.label}`, `Roll ${(() => { const dn = A.dieNames(r?.text || '')[0]; return dn ? `your ${dn.replace(/\b\w/g, (x) => x.toUpperCase())} die` : 'your die'; })()}${die ? ` (${die})` : ''}.`, die) : null;
+  const die = optRollOf(r, om), rolls = !!(om.roll ?? (/\broll(?:s|ed)?\b/i.test(om.text || '') ? 'die' : ''));
+  const dn = om.roll === 'die' || om.roll == null ? A.dieNames(r?.text || '')[0] : '';
+  const n = rolls ? await askRolled(`⚡ ${om.label}`, `Roll ${dn ? `your ${dn.replace(/\b\w/g, (x) => x.toUpperCase())} die` : 'the dice'}${die ? ` (${die})` : ''}.`, die) : null;
   if (rolls && n == null) return false;
   if (t && t.left > 0) await apply(P.useTracker(CL(), LB(), t.key, 1));
-  await ask(`⚡ ${om.label}${n != null ? `: ${n}` : ''}`, `${n != null ? `<p><b>You rolled ${n}.</b>${t ? ` <span class="small muted">1 ${esc(trackerName(t.label))} spent (${Math.max(0, t.left - 1)}/${t.max} left).</span>` : ''}</p>` : ''}${String(om.text || '').split(/\n+/).map((x) => `<p>${esc(x)}</p>`).join('')}`, [{ label: 'OK', value: null, kind: 'primary' }]);
+  const words = optShowOf(om);
+  await ask(`⚡ ${om.label}${n != null ? `: ${n}` : ''}`, `${n != null ? `<p><b>You rolled ${n}.</b></p>` : ''}${t ? `<p class="small muted">1 ${esc(trackerName(t.label))} spent (${Math.max(0, t.left - 1)}/${t.max} left).</p>` : ''}${String(words || '').split(/\n+/).filter(Boolean).map((x) => `<p>${esc(x)}</p>`).join('')}`, [{ label: 'OK', value: null, kind: 'primary' }]);
   return true;
 }
 /** One row of a mode's changes (kind 'num': a stat and a number; kind 'ad': Advantage / Disadvantage on something). */
@@ -6142,13 +6216,20 @@ async function onClick(ev) {
     case 'ovFoldDesc': { const d = el.closest('.ov-inner')?.querySelector('.ov-desc'); if (d) { d.open = !d.open; el.textContent = d.open ? '⊟' : '⊞'; } return; }
     case 'aModeSetup': {
       const r = (state.actRows && state.actRows.length ? state.actRows : A.actionRows(CL(), LB(), D)).find((x) => x.key === el.dataset.key); if (!r) return;
-      // Its words list options to pick one from (Blade Flourish): offer them as options on this one line.
-      const opts = textOptions(r.text), cur = A.actionPrefs(CL()).modes[r.key];
-      if (opts.length && !el.dataset.one) {
-        const v = await ask(`⚡ ${r.name}`, `<p>Its description lists <b>${opts.length} options</b> to pick one from: ${opts.map((o) => esc(o.name)).join(', ')}.</p><p class="small muted">Options on one line: tap ⚡ and pick which one, then it spends the use and asks for your roll.</p>`,
-          [{ label: 'Cancel', value: null }, { label: 'One mode', value: 'one' }, { label: cur?.options ? 'Change the options' : `Set up the ${opts.length} options`, value: 'opts', kind: 'primary' }]);
-        if (v === 'opts') return modeOptionsDialog(r, opts);
+      // First, how it works: one mode that stays on (Rage), or one of several options picked each time (Blade Flourish,
+      // Celestial Revelation). Options its words list are found and filled in.
+      const words = (() => { try { const sp = CL().species ? resolve(CL(), LB(), 'species', CL().species).entry : null; const t = sp ? B.speciesTraits(sp).find((x) => fold(x.name) === fold(r.name)) : null; return t?.full || r.text; } catch { return r.text; } })();
+      const opts = textOptions(words), cur = A.actionPrefs(CL()).modes[r.key];
+      if (!el.dataset.one) {
+        const isOpts = !!cur?.options?.length, isOne = !!cur && !isOpts, pickOpts = isOpts || (!isOne && opts.length);
+        const v = await ask(`⚡ ${r.name}: how does it work?`, `<div class="mo-list">
+            <div class="mo-kind"><b>One mode</b>${isOne ? ' <span class="tag">now</span>' : ''}<div class="small">Switch it on and it stays on until it ends. It can change numbers, spend a use, remind you. Like Rage.</div></div>
+            <div class="mo-kind"><b>Several options</b>${isOpts ? ' <span class="tag">now</span>' : ''}<div class="small">Each time you use it you pick one. Each option has its own spend, roll, changes and words. Like Blade Flourish or Celestial Revelation.</div></div>
+          </div>${opts.length ? `<p class="small">Its description lists <b>${opts.length} options</b>: ${opts.map((o) => esc(o.name)).join(', ')}.</p>` : ''}`,
+          [{ label: 'Cancel', value: null }, { label: 'One mode', value: 'one', ...(pickOpts ? {} : { kind: 'primary' }) }, { label: 'Several options', value: 'opts', ...(pickOpts ? { kind: 'primary' } : {}) }]);
+        if (v === 'opts') return modeOptionsDialog({ ...r, text: words }, opts);
         if (v !== 'one') return;
+        if (isOpts) { let c = CL(); for (const k of cur.options) c = A.setMode(c, k, null).character; c = A.setMode(c, r.key, null).character; await apply({ character: c, events: [] }); }
       }
       return actionEdit(r, { mode: true });
     }

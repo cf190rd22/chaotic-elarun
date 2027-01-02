@@ -3976,6 +3976,15 @@ details.sv-n .sv-pin { margin: 2px 0 6px 30px; }
 .hd-card .track { margin: 4px 0; }
 /* A checked feature's Set up effects, among the panel's buttons */
 .fx-setup-btn { border: 1.5px solid #a855f7 !important; color: #c4a1ff; min-height: 44px; }
+/* A checked (or set-by-choices) review: folded, tap to see it all */
+.fx-rev.fx-fold > summary { cursor: pointer; list-style: none; min-height: 44px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.fx-rev.fx-fold > summary::-webkit-details-marker { display: none; }
+.fx-rev.fx-fold > summary::before { content: '▸'; color: var(--muted); }
+.fx-rev.fx-fold[open] > summary::before { content: '▾'; }
+.fx-rev.fx-fold:not([open]) { padding-top: 4px; padding-bottom: 4px; }
+.fx-box-wrap { flex-basis: 100%; }
+.fx-todo-btn { background: rgba(168, 85, 247, .10); }
+.fx-done-btn { border-color: #4ade80 !important; color: #86efac; background: rgba(74, 222, 128, .08); }
 
 </style>
 <script>
@@ -18056,7 +18065,12 @@ ${v.join(", ")}`).join("\n\n");
   var descCtx = () => ({ prof: D.pb, mods: Object.fromEntries(ABILITIES.map((ab3) => [ABILITY_NAMES[ab3], D.mods[ab3]])) });
   var ovChip = (k, v, cls = "") => v === "" || v == null ? "" : `<div class="ov-chip ${cls}"><span class="k">${k}</span><span class="v">${v}</span></div>`;
   function ovHtml(x) {
-    const fxb = /^<!--fxbtn-->/.test(x.review || "") ? x.review : "";
+    const fxm = /<!--fxbtn-->([\s\S]*?)<!--\/fxbtn-->/.exec(x.review || ""), fxb = fxm ? fxm[1] : "";
+    if (fxm) x = { ...x, review: x.review.replace(fxm[0], "") };
+    const fxBoxM = /<!--fxbox-->([\s\S]*?)<!--\/fxbox-->/.exec(x.review || ""), fxBox = fxBoxM ? `<div class="fx-box-wrap" hidden>${fxBoxM[1]}</div>` : "";
+    if (fxBoxM) x = { ...x, review: x.review.replace(fxBoxM[0], "") };
+    if (fxb && x.buttons && /<button[^>]*data-act="itParty"/.test(x.buttons)) x = { ...x, buttons: x.buttons.replace(/(<button[^>]*data-act="itParty")/, `${fxb}$1`) };
+    const fxbEnd = fxb && !(x.buttons || "").includes(fxb) ? fxb : "";
     const desc = x.desc ? x.descFold ? `<details class="ov-desc" open><summary><span class="grow">Description</span><button type="button" class="ov-all" data-act="ovFoldAll" aria-label="Fold or unfold every section">\u229F All</button></summary><div class="feat-desc">${x.desc}</div></details>` : `<div class="feat-desc">${x.desc}</div>` : "";
     return `<div class="ov-lab">${esc2(x.label)}</div>
     <div class="ov-name"><span>${esc2(x.name)}</span>${x.icons || ""}</div>
@@ -18067,9 +18081,9 @@ ${v.join(", ")}`).join("\n\n");
     ${x.use || ""}
     ${x.tag ? `<div class="ov-tagline"><span class="ov-tag">${esc2(x.tag)}</span>${x.src ? `<span class="ov-src">${esc2(x.src)}</span>` : ""}<span class="grow"></span>${x.desc && x.descFold ? '<button type="button" class="ov-fold" data-act="ovFoldDesc" aria-label="Fold the description">\u229F</button>' : ""}</div>` : ""}
     ${x.notesKey ? notesBox(x.notesKey) : ""}
-    ${desc}${x.extra || ""}${/^<!--fxbtn-->/.test(x.review || "") ? "" : x.review || ""}
+    ${desc}${x.extra || ""}${x.review || ""}
     ${x.pins ? `<div class="ov-btns ov-pins">${x.pins}</div>` : ""}
-    ${x.notesKey && !/^lib:/.test(x.notesKey) || x.buttons || fxb ? `<div class="ov-foot">${x.notesKey && !/^lib:/.test(x.notesKey) ? remindBlock(x.name) : ""}${x.buttons || fxb ? `<div class="ov-btns">${x.buttons || ""}${fxb}</div>` : ""}</div>` : ""}`;
+    ${x.notesKey && !/^lib:/.test(x.notesKey) || x.buttons || fxb ? `<div class="ov-foot">${x.notesKey && !/^lib:/.test(x.notesKey) ? remindBlock(x.name) : ""}${x.buttons || fxbEnd ? `<div class="ov-btns">${x.buttons || ""}${fxbEnd}</div>` : ""}${fxBox}</div>` : fxBox}`;
   }
   var inBattle = () => !!CL()?.play?.battle;
   var ECO_K = ["action", "bonus", "reaction"];
@@ -19213,18 +19227,23 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
   function fxReviewHtml(key2) {
     if (!key2) return "";
     const c = CL(), sure = !c.reviewed?.[key2] && fxSure(key2), done = !!c.reviewed?.[key2] || sure, mine = fxRows(c).filter((r) => r.src === key2), none = !!c.fx?.[key2]?.none;
-    if (done && !sure && !mine.length) return `<!--fxbtn--><button class="fx-setup-btn" data-act="fxSetup" data-k="${esc2(key2)}" title="Checked. Set up what it should do on the sheet">\u270E Set up effects</button><!--/fxbtn-->`;
+    const fxBtn = `<!--fxbtn--><button class="fx-setup-btn fx-row-btn" data-act="fxSetup" data-k="${esc2(key2)}" title="Set up what it should do on the sheet">\u270E ${mine.length || none ? "Change effects" : "Set up effects"}</button><!--/fxbtn-->`;
+    if (done && !sure && !mine.length) return fxBtn;
     const rd = mine.length || none ? [] : fxReadings(key2);
     const list = mine.length ? mine.map((r) => `<li>${esc2(fxText(r))}${howPill(ownHow(r))}</li>`).join("") : none ? "<li>Nothing: you said it doesn\u2019t change anything on the sheet.</li>" : rd.length ? rd.map((x) => `<li${x.flag ? ' class="fx-flag"' : ""}>${x.flag ? `<span class="tag chk">Check</span> ${esc2(x.t)} <button class="sm" data-act="${x.flag === "act" ? "ftToActions" : "tAddFor"}" data-name="${esc2(x.name)}">${x.flag === "act" ? "\uFF0B Add to Actions" : "\uFF0B Add a tracker"}</button>` : x.un ? `<span class="tag">Not applied</span> ${esc2(x.t)}${x.guess ? `<div class="small muted">Sheet\u2019s reading: ${esc2(x.guess)}</div>` : ""}` : `${esc2(x.t)}${x.review && done ? ` ${REVIEW_TAG}` : ""}${howPill(x.how)}`}</li>`).join("") : '<li class="muted">Nothing yet: the sheet doesn\u2019t apply anything from it. If it should change something, set up its effects; if nothing needs changing, tick it.</li>';
-    return `<div class="fx-rev${done ? " done" : ""}" data-fxk="${esc2(key2)}">
-    <div class="fx-rev-h">${sure ? '<span class="fx-ok">\u2713 Set by your choices</span>' : done ? '<span class="fx-ok">\u2713 Checked</span>' : REVIEW_TAG}<b>${mine.length || none ? "Your set-up" : "What the sheet does with it"}</b></div>
+    const head = `${sure ? '<span class="fx-ok">\u2713 Set by your choices</span>' : done ? '<span class="fx-ok">\u2713 Checked</span>' : REVIEW_TAG}<b>${mine.length || none ? "Your set-up" : "What the sheet does with it"}</b>`;
+    const n2 = mine.length || rd.length;
+    const tl = done ? `${sure ? "\u2713 Set by your choices" : "\u2713 Checked"}${n2 ? ` (${n2})` : ""}` : "Not checked yet";
+    const togBtn = `<button class="fx-setup-btn fx-row-btn ${done ? "fx-done-btn" : "fx-todo-btn"}" data-act="fxRevTog" data-l="${esc2(tl)}" aria-expanded="false" title="What the sheet does with it">${esc2(tl)} \u25B8</button>`;
+    return `${done ? `<!--fxbtn-->${togBtn}${fxBtn.replace(/<!--\/?fxbtn-->/g, "")}<!--/fxbtn-->` : `<!--fxbtn-->${togBtn}<!--/fxbtn-->`}<!--fxbox--><div class="fx-rev${done ? " done" : ""}" data-fxk="${esc2(key2)}">
+    <div class="fx-rev-h">${head}</div>
     ${!done && !mine.length && !none ? '<div class="small fx-todo-l">Not checked yet: read the feature, then tick if this is right, or set up what it should do.</div>' : ""}
     ${/^Item: /.test(key2) ? '<div class="small muted">Its damage, AC and magic bonus come from the item\u2019s own details (\u270E Edit on the item). This is for anything more it does.</div>' : ""}
     <ul class="fx-rev-l">${list}</ul>
     ${fxOnUse(c, key2, "button").some((r) => r.what !== "tempHp") ? `<div class="small"><button class="sm" data-act="fxRun" data-k="${esc2(key2)}">\u25B6 Do it now</button></div>` : ""}
     ${mine.some((r) => r.what === "tempHp") ? `<div class="small">${[...new Map([...fxButtons(c), ...fxSpend(c)].filter((e) => e.why === key2 && (e.state !== "bloodied" || D.states?.bloodied)).map((e) => [e.rk, e])).values()].map(tempBtnHtml).join(" ")}</div>` : ""}
-    <div class="rules-btns">${sure ? "" : done ? `<button data-act="fxUncheck" data-k="${esc2(key2)}">Mark for review again</button>` : `<button data-act="fxCheck" data-k="${esc2(key2)}">\u2713 I\u2019ve checked this</button>`}<button data-act="fxSetup" data-k="${esc2(key2)}">\u270E ${mine.length || none ? "Change effects" : "Set up effects"}</button></div>
-  </div>`;
+    ${sure ? "" : `<div class="rules-btns">`}${sure ? "" : done ? `<button data-act="fxUncheck" data-k="${esc2(key2)}">Mark for review again</button>` : `<button data-act="fxCheck" data-k="${esc2(key2)}">\u2713 I\u2019ve checked this</button>`}${done ? "" : `<button data-act="fxSetup" data-k="${esc2(key2)}">\u270E ${mine.length || none ? "Change effects" : "Set up effects"}</button>`}${sure ? "" : "</div>"}
+  </div><!--/fxbox-->`;
   }
   var FX_AD_ALL = () => [...FX_AD.filter(([k]) => !["save", "check", "skill"].includes(k)), ...ABILITIES.map((a) => [`save:${a}`, `${ABILITY_NAMES[a]} saving throws`]), ...ABILITIES.map((a) => [`check:${a}`, `${ABILITY_NAMES[a]} checks`]), ...Object.keys(SKILLS).map((n2) => [`skill:${n2}`, n2])];
   function fxSubOptions(what, sub) {
@@ -20217,6 +20236,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     const inSide = sideOn() && slot;
     const back = state.searchBack ? `<button type="button" class="sm s-back" data-act="searchBack" title="Back to your search">${ico("fa:chevron-left")} Back to search</button>` : "";
     if (slot) slot.innerHTML = x && inSide ? `<div class="card side"><h3>${back}<span class="grow"></span><button class="icon" data-act="sideClose" aria-label="Close">\u2715</button></h3><div class="side-body ov-inner">${x.html}</div></div>` : "";
+    if (slot && inSide) placeFxButtons(slot);
     if (!page) return;
     if (!x || inSide) {
       page.hidden = true;
@@ -20228,7 +20248,17 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
     page.innerHTML = `<div class="split" data-split="detail" title="Drag to resize \xB7 double-click to reset"></div><div class="ov-handle">${back}<span class="ov-bar" aria-hidden="true"></span><button class="ov-x" data-act="sideClose" aria-label="Close">\u2715</button></div><div class="detail-body ov-inner">${x.html}</div>`;
     page.hidden = false;
     document.body.classList.add("detail-open");
+    placeFxButtons(page);
     page.querySelector(".detail-body").scrollTop = scroll;
+  }
+  function placeFxButtons(root) {
+    const bs = [...root.querySelectorAll(".fx-row-btn")], party = root.querySelector('[data-act="itParty"]');
+    if (!bs.length || !party || bs[bs.length - 1].nextElementSibling === party) return;
+    const row = bs[0].parentElement;
+    for (const b of bs) party.before(b);
+    const w = root.querySelector(".fx-box-wrap");
+    if (w) party.parentElement.after(w);
+    if (row && row.classList.contains("ov-btns") && !row.children.length) row.remove();
   }
   function renderHeader() {
     const c = state.char;
@@ -24777,6 +24807,15 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
         next.stamps = { ...next.stamps || {}, reviewed: (/* @__PURE__ */ new Date()).toISOString() };
         await apply({ character: next, events: [] });
         return toast(el.dataset.act === "fxCheck" ? "\u2713 Marked as checked" : "Marked for review again", "ok done");
+      }
+      case "fxRevTog": {
+        const w = el.closest(".side-body, .detail-body, .ov-foot")?.querySelector(".fx-box-wrap");
+        if (!w) return;
+        w.hidden = !w.hidden;
+        el.setAttribute("aria-expanded", String(!w.hidden));
+        el.textContent = `${el.dataset.l || "Not checked yet"} ${w.hidden ? "\u25B8" : "\u25BE"}`;
+        if (!w.hidden) w.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        return;
       }
       case "fxSetup":
         return fxSetupDialog(el.dataset.k);
@@ -32963,7 +33002,7 @@ From the spell you concentrate on (gone when it ends). Tap to keep or change it.
    - Characters are not touched: they stay in the sheet's own storage, whichever copy opens.
    - Menu → "Sheet version" shows which copy is running, checks now, or goes back to the file's own copy. */
 (function () {
-  var BUILD = 254;
+  var BUILD = 256;
   var URL0 = "https://raw.githubusercontent.com/cf190rd22/chaotic-elarun/sheet-release/character-sheet/release/";
   var P = 'elarun.sheet.';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(P + k); if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, String(v)); } catch (e) { return null; } }

@@ -156,6 +156,14 @@ export function spellRows(f) {
 /**
  * The character: { character, notes }. lib is the DM database (createLibrary); without it the names are taken as written.
  */
+/** What D&D Beyond lists under each feature of the PDF's (or pasted page's) features text, in order:
+    [{ name: 'Expertise', picks: ['Persuasion', 'Performance'] }]. */
+export function featurePicks(f) {
+  const features = [f?.FeaturesTraits1, f?.FeaturesTraits2, f?.FeaturesTraits3, f?.FeaturesTraits4, f?.FeaturesTraits5, f?.FeaturesTraits6].filter(Boolean).join('\n');
+  return [...features.matchAll(/^\s*\*\s*(?:\d+:\s*)?(.+?)\s*•[^\n]*\n((?:[ \t]*\|[^\n]*(?:\n|$))*)/gm)]
+    .map((m) => ({ name: m[1].trim(), picks: [...m[2].matchAll(/^\s*\|\s*(.+?)\s*(?:•.*)?$/gm)].map((x) => x[1].trim()) }))
+    .filter((x) => x.picks.length);
+}
 export function fromDdb(f, lib = null) {
   const notes = [], autoMatched = [];   // autoMatched: the sheet's own guesses, to say right or wrong on the Import check
   const find = (type, name) => (lib && name ? lib.find(type, name) : null);
@@ -176,9 +184,7 @@ export function fromDdb(f, lib = null) {
   const picked = [...features.matchAll(/^\s*\|\s*(.+?)\s*(?:•.*)?$/gm)].map((m) => m[1].replace(/\s*\([A-Za-z]+\)\s*$/, '').trim());
   // What D&D Beyond lists under each feature, in page order ("* Expertise" then "| Persuasion", "| Performance"):
   // the skills each one gave, so the sheet records them instead of asking.
-  const statedPicks = [...features.matchAll(/^\s*\*\s*(?:\d+:\s*)?(.+?)\s*•[^\n]*\n((?:[ \t]*\|[^\n]*(?:\n|$))*)/gm)]
-    .map((m) => ({ name: m[1].trim(), picks: [...m[2].matchAll(/^\s*\|\s*(.+?)\s*(?:•.*)?$/gm)].map((x) => x[1].trim()) }))
-    .filter((x) => x.picks.length);
+  const statedPicks = featurePicks(f);
   const said = (name) => picked.some((p) => fold(p) === fold(name)) || new RegExp(`\\|\\s*${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(features);
 
   // Subclasses: the one of each class's (from the database) that the features name.

@@ -930,6 +930,8 @@ function renderNow() {
   try { const t = B.tidyBackgroundFeat(state.char, state.lib); if (t !== state.char) { state.char = t; persist({ keepTime: true }); } } catch { /* never stops the sheet */ }
   // A D&D Beyond character read before the import matched things up (feats' lists, a Savant's spellbook, where skills came from): once.
   try { if (state.lib && state.char.importedFrom === 'D&D Beyond' && !state.char.importMatched) { state.char = IM.matchImported(state.char, state.lib).character; persist({ keepTime: true }); } } catch { /* never stops the sheet */ }
+  // One matched before the sheet read D&D Beyond's picks under each feature: what those settle is recorded now (once: after that nothing changes).
+  try { if (state.lib && state.char.importMatched && state.char.legacy?.from === 'ddb') { const t = IM.traceSkills(state.char, state.lib).character; if (JSON.stringify([t.levels, t.origins]) !== JSON.stringify([state.char.levels, state.char.origins])) { state.char = t; persist({ keepTime: true }); } } } catch { /* never stops the sheet */ }
   D = derive(state.char, state.lib);
   // A "pick N spells" choice the player has already filled another way (Add spell): it goes, or shrinks to what's left.
   if ((state.char.pending || []).some((q) => q.kind === 'spells')) {
@@ -10575,6 +10577,8 @@ async function creationCheckDialog({ startLevel = null } = {}) {
 /** What only the player can say about an imported character: which skills a choice gave, where two or more answers
     fit the character. Each is asked once; Later leaves the rest for the Features page. */
 async function importAsksDialog() {
+  // What the sheet can now settle itself (D&D Beyond's picks under each feature): recorded first, so it isn't asked.
+  { const t = IM.traceSkills(CL(), LB()).character; if (JSON.stringify([t.levels, t.origins]) !== JSON.stringify([CL().levels, CL().origins])) await apply({ character: t }); }
   // Worked out again after each answer: one answer often settles the next (Expertise can't be the same skill twice).
   for (let guard = 0; guard < 12; guard++) {
     const a = IM.skillAsks(CL(), LB())[0];
@@ -10583,7 +10587,8 @@ async function importAsksDialog() {
       <div class="choice cols">${a.options.map((o) => `<label class="row ct-l"><input type="checkbox" data-ia="${esc(o)}"><span>${esc(o)}</span></label>`).join('')}</div>
       <p class="small muted">This only records where it came from: your bonuses stay the same. It matters when you change your background or species, or level down.</p>`,
     [{ label: 'Later', value: null }, { label: 'Save', value: 'ok', kind: 'primary' }], {
-      onOpen: (body) => { const upd = () => { body.querySelector('#iaCount').textContent = `${body.querySelectorAll('[data-ia]:checked').length} of ${a.count} ticked`; }; body.addEventListener('change', upd); upd(); },
+      // No more than it gave: once that many are ticked, the rest can't be (untick one to change your mind).
+      onOpen: (body) => { const max = Math.min(a.count, a.options.length); const upd = () => { const n = body.querySelectorAll('[data-ia]:checked').length; body.querySelector('#iaCount').textContent = `${n} of ${max} ticked`; body.querySelectorAll('[data-ia]').forEach((i) => { i.disabled = !i.checked && n >= max; i.closest('label')?.classList.toggle('muted', i.disabled); }); }; body.addEventListener('change', upd); upd(); },
       check: () => { const n = document.querySelectorAll('#dlgBody [data-ia]:checked').length; return n === Math.min(a.count, a.options.length) ? null : `Tick ${Math.min(a.count, a.options.length)}.`; },
     });
     if (v !== 'ok') return;
@@ -11148,6 +11153,9 @@ async function finishDdbImport(c, fromName, what) {
     if (!v) return;
     if (v === 'replace') { await Store.snapshot(same, 'Before import'); c.id = same.id; }
   }
+  // The trackers its features give (Bardic Inspiration, Rage…), as set-up adds them: part of the import, not left to
+  // the once-a-visit check (which a replaced character, keeping its id, has already had).
+  try { c = B.syncTrackers(c, LB()).character; } catch { /* the check on the Track page still offers them */ }
   state.char = c; await persist(); await Store.snapshot(c, 'Imported from ' + fromName); renderSaveState();
   state.tab = 'stats'; $('#main').style.display = ''; render();
   await importCheckDialog({ intro: `<p class="ic-intro"><b>${esc(c.name)}</b> imported: ${esc(D.classes.map((k) => `${k.cls} ${k.level}${k.subclass ? ` (${k.subclass})` : ''}`).join(' / '))}, ${esc(c.species || '')}. Sort these now or later (the <b>Import check</b> bar).</p>` });
@@ -11193,7 +11201,7 @@ async function reimportCharacter() {
     <p class="small muted">Changes you made to the build here (spells or items added, numbers adjusted on a spell) come from the file instead. The current version is kept in History, and Undo puts it back.</p>`,
     [{ label: 'Cancel', value: null }, { label: 'Re-read', value: true, kind: 'primary' }]);
   if (!ok) return;
-  const next = { ...JSON.parse(JSON.stringify(fresh)) };
+  let next = { ...JSON.parse(JSON.stringify(fresh)) };
   for (const k of REIMPORT_KEEP) { if (cur[k] !== undefined) next[k] = JSON.parse(JSON.stringify(cur[k])); else delete next[k]; }
   // Your own trackers (not made by the sheet) stay; the sheet's own come from the file.
   const freshT = next.trackers || [];
@@ -11202,6 +11210,7 @@ async function reimportCharacter() {
   if (notes.length) next.importCheck = { from: f.bytes ? 'D&D Beyond' : 'the old sheet', at: new Date().toISOString().slice(0, 10), items: notes.map((x) => ({ text: typeof x === 'string' ? x : x.text || String(x), done: false })) };
   delete next.migrationNotes;
   await Store.snapshot(cur, 'Before re-reading its file');
+  try { next = B.syncTrackers(next, LB()).character; } catch { /* the Track page's check still offers them */ }   // its features' trackers (same id: the once-a-visit check won't run)
   await apply({ character: next, events: [] });
   await Store.snapshot(CL(), 'Re-read from ' + f.name);
   toast(`${esc(cur.name)}: re-read from ${esc(f.name)}${notes.length ? `. ${notes.length} thing${notes.length === 1 ? '' : 's'} to check: see Import check` : ''}`, notes.length ? 'warn' : '', 6000);

@@ -7,7 +7,7 @@ import { resolve, derive } from './engine.js';
 import { choicesForLevel, featChoicesAs, castingChoice, pickSpec } from './levelup.js';
 import { speciesChoices } from './build.js';
 import { backgroundSkills } from './creationcheck.js';
-import { spellRows } from './ddb.js';
+import { spellRows, featurePicks } from './ddb.js';
 import { fold } from './text.js';
 import { SKILLS } from './rules-data.js';
 
@@ -200,7 +200,8 @@ export function traceSkills(c0, lib, lc = null) {
   const coveredP = new Set([...fixedCover, ...rec.prof]), coveredE = new Set(rec.exp);
   // What D&D Beyond listed under each feature (c.importPicks, in page order): those skills are recorded as that
   // source's, not worked out or asked. Two features of one name (Expertise at 2 and 9) take the lists in order.
-  const stated = c.importPicks || [], usedSt = new Set(), settled = new Set(), doubled = [];
+  const stated = c.importPicks || (c.legacy?.from === 'ddb' ? featurePicks(c.legacy.fields) : []),   // one imported before this: from the text it came with
+     usedSt = new Set(), settled = new Set(), doubled = [];
   for (const s of sources) {
     if (s.fixed || s.unknown || alreadyFilled(c, s)) continue;
     const nm = s.key.startsWith('lv') ? (s.label.startsWith('Core ') ? s.label : s.key.replace(/^lv\d+:/, '')) : s.label;
